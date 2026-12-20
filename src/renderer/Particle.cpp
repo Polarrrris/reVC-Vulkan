@@ -151,6 +151,33 @@ const char CarsplashFiles[][12+1] =
 
 CParticle gParticleArray[MAX_PARTICLES_ON_SCREEN];
 
+#ifdef REVC_FIXED30
+struct ParticlePresentation {
+	CVector previous;
+	float trail, rotation, stretch[2];
+	bool sampled[2];
+};
+static ParticlePresentation displayParticles[MAX_PARTICLES_ON_SCREEN];
+#endif
+
+static float ParticleStretch(CParticle *p, int axis, float low = 0.1f, float high = 1.0f)
+{
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender()){
+		auto &view = displayParticles[p - gParticleArray];
+		if(!view.sampled[axis]){
+			view.stretch[axis] = CGeneral::GetRandomNumberInRange(low, high);
+			view.sampled[axis] = true;
+		}
+		return view.stretch[axis];
+	}
+#else
+	(void)p;
+	(void)axis;
+#endif
+	return CGeneral::GetRandomNumberInRange(low, high);
+}
+
 RwTexture *gpSmokeTex[MAX_SMOKE_FILES];
 RwTexture *gpSmoke2Tex;
 RwTexture *gpRubberTex[MAX_RUBBER_FILES];
@@ -871,7 +898,7 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 
 CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, float fSize, RwRGBA const &color, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
 {
-	if ( CTimer::GetIsPaused() )
+	if ( CTimer::GetIsPaused() || !CTimer::GetRenderTicks() )
 		return nil;
 
 	if ( ( type == PARTICLE_ENGINE_SMOKE
@@ -1113,6 +1140,13 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 	if ( fSize != 0.0f )
 		pParticle->m_fSize = fSize;
 	
+#ifdef REVC_FIXED30
+	// Re-seed recycled slots before linking them into the active list.
+	auto &view = displayParticles[pParticle - gParticleArray];
+	view.previous = pParticle->m_vecPosition;
+	view.trail = view.rotation = 0.0f;
+	view.sampled[0] = view.sampled[1] = false;
+#endif
 	m_pUnusedListHead = pParticle->m_pNext;
 
 	pParticle->m_pNext = psystem->m_pParticles;
@@ -1173,6 +1207,11 @@ void CParticle::Update()
 			
 			bRemoveParticle = false;
 
+#ifdef REVC_FIXED30
+			auto &view = displayParticles[particle - gParticleArray];
+			view.previous = particle->m_vecPosition;
+			view.sampled[0] = view.sampled[1] = false;
+#endif
 			CVector vecMoveStep = particle->m_vecVelocity * CTimer::GetTimeStep();
 			CVector vecPos = particle->m_vecPosition;
 			
@@ -1901,13 +1940,13 @@ void CParticle::Render()
 					
 				if ( i == PARTICLE_RAINDROP || i == PARTICLE_RAINDROP_SMALL || i == PARTICLE_RAINDROP_2D )
 				{
-					stretchTexW = CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.x * (float)particle->m_nCurrentFrame + 63.0f;
-					stretchTexH = CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.y * (float)particle->m_nCurrentFrame + 63.0f;
+					stretchTexW = ParticleStretch(particle, 0) * psystem->m_vecTextureStretch.x * (float)particle->m_nCurrentFrame + 63.0f;
+					stretchTexH = ParticleStretch(particle, 1) * psystem->m_vecTextureStretch.y * (float)particle->m_nCurrentFrame + 63.0f;
 				}
 				else
 				{
-					stretchTexW = CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.x + 63.0f;
-					stretchTexH = CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.y + 63.0f;
+					stretchTexW = ParticleStretch(particle, 0) * psystem->m_vecTextureStretch.x + 63.0f;
+					stretchTexH = ParticleStretch(particle, 1) * psystem->m_vecTextureStretch.y + 63.0f;
 				}
 
 #ifdef FIX_BUGS
@@ -2054,7 +2093,13 @@ void CParticle::Render()
 				float w;
 				float h;
 
-				if ( CSprite::CalcScreenCoors(particle->m_vecPosition, &coors, &w, &h, true) )
+				CVector position = particle->m_vecPosition;
+#ifdef REVC_FIXED30
+				auto &view = displayParticles[particle - gParticleArray];
+				if(CTimer::IsFixedRender())
+					position = view.previous + (position - view.previous) * CTimer::Presentation().alpha;
+#endif
+				if ( CSprite::CalcScreenCoors(position, &coors, &w, &h, true) )
 				{
 					
 					if ( i == PARTICLE_ENGINE_STEAM
@@ -2070,13 +2115,13 @@ void CParticle::Render()
 						{
 							case LOOKING_LEFT:
 							case LOOKING_RIGHT:
-								w += CGeneral::GetRandomNumberInRange(1.0f, 7.5f) * psystem->m_vecTextureStretch.x;
-								h += CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.y;
+								w += ParticleStretch(particle, 0, 1.0f, 7.5f) * psystem->m_vecTextureStretch.x;
+								h += ParticleStretch(particle, 1) * psystem->m_vecTextureStretch.y;
 								break;
 
 							default:
-								w += CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.x;
-								h += CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.y;
+								w += ParticleStretch(particle, 0) * psystem->m_vecTextureStretch.x;
+								h += ParticleStretch(particle, 1) * psystem->m_vecTextureStretch.y;
 								break;
 						}
 					}
@@ -2097,8 +2142,8 @@ void CParticle::Render()
 					}
 					else
 					{
-						w += CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.x;
-						h += CGeneral::GetRandomNumberInRange(0.1f, 1.0f) * psystem->m_vecTextureStretch.y;
+						w += ParticleStretch(particle, 0) * psystem->m_vecTextureStretch.x;
+						h += ParticleStretch(particle, 1) * psystem->m_vecTextureStretch.y;
 					}
 					
 					if ( i == PARTICLE_WATER_HYDRANT
@@ -2156,6 +2201,12 @@ void CParticle::Render()
 								float fRotation;
 								float fTrailLength;
 								
+#ifdef REVC_FIXED30
+								if(!CTimer::GetRenderTicks()){
+									fTrailLength = view.trail;
+									fRotation = view.rotation;
+								}else
+#endif
 								if ( particle->m_fZGround == 0.0f )
 								{
 									fTrailLength = 0.0f;
@@ -2168,12 +2219,9 @@ void CParticle::Render()
 										coors.x - particle->m_fZGround,
 										coors.y - particle->m_fExpansionRate
 									);
-	
 									float fDist = vecDist.Magnitude();
-	
 									fTrailLength = fDist;
-									
-									float fRot = Asin(vecDist.x / fDist);
+									float fRot = fDist > 0.0f ? Asin(Clamp(vecDist.x / fDist, -1.0f, 1.0f)) : 0.0f;
 	
 									fRotation = fRot;
 	
@@ -2182,7 +2230,11 @@ void CParticle::Render()
 									
 									float fSpeed = particle->m_vecVelocity.Magnitude();
 									
-									float fNewTrailLength = fSpeed * CTimer::GetTimeStep() * w * 2.0f;
+									float step = CTimer::GetTimeStep();
+#ifdef REVC_FIXED30
+									if(CTimer::IsFixedRender()) step = CTimer::GetDefaultTimeStep() * CTimer::GetTimeScale();
+#endif
+									float fNewTrailLength = fSpeed * step * w * 2.0f;
 									
 									if ( fDist > fNewTrailLength )
 										fTrailLength = fNewTrailLength;
@@ -2199,12 +2251,18 @@ void CParticle::Render()
 										fRotation,
 										particle->m_nAlpha);
 				
-								particle->m_fZGround = coors.x;				// WTF ?
-								particle->m_fExpansionRate =  coors.y;		// WTF ?
+								if(CTimer::GetRenderTicks()){
+#ifdef REVC_FIXED30
+									view.trail = fTrailLength;
+									view.rotation = fRotation;
+#endif
+									particle->m_fZGround = coors.x;
+									particle->m_fExpansionRate = coors.y;
+								}
 							}
 							else if ( psystem->Flags & SPEED_TRAIL )
 							{
-								CVector vecPrevPos = particle->m_vecPosition - particle->m_vecVelocity;
+								CVector vecPrevPos = position - particle->m_vecVelocity;
 								float fRotation;
 								float fTrailLength;
 								CVector vecScreenPosition;
@@ -2216,12 +2274,9 @@ void CParticle::Render()
 										coors.x - vecScreenPosition.x,
 										coors.y - vecScreenPosition.y
 									);
-									
 									float fDist = vecDist.Magnitude();
-									
 									fTrailLength = fDist;
-									
-									float fRot = Asin(vecDist.x / fDist);
+									float fRot = fDist > 0.0f ? Asin(Clamp(vecDist.x / fDist, -1.0f, 1.0f)) : 0.0f;
 									
 									fRotation = fRot;
 									

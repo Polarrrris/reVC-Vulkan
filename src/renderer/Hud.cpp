@@ -705,7 +705,7 @@ void CHud::Draw()
 				}
 
 				if (nMediaLevelCounter != 0) {
-					nMediaLevelCounter--;
+					nMediaLevelCounter = Max(0, nMediaLevelCounter - int32(CTimer::GetRenderTicks()));
 					UnicodeMakeUpperCase(gUString, CStats::FindChaseString(fCurAttentionLevel));
 					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(110.0f), SCREEN_SCALE_Y(138.0f), gUString);
 				}
@@ -963,7 +963,7 @@ void CHud::Draw()
 				TimerOnLastFrame = true;
 
 				if (TimerFlashTimer != 0) {
-					if (++TimerFlashTimer > 50)
+					if ((TimerFlashTimer += CTimer::GetRenderTicks()) > 50)
 						TimerFlashTimer = 0;
 				}
 
@@ -1001,7 +1001,7 @@ void CHud::Draw()
 					CounterOnLastFrame[i] = true;
 
 					if (CounterFlashTimer[i] != 0) {
-						if (++CounterFlashTimer[i] > 50)
+						if ((CounterFlashTimer[i] += CTimer::GetRenderTicks()) > 50)
 							CounterFlashTimer[i] = 0;
 					}
 
@@ -1547,8 +1547,10 @@ void CHud::DrawAfterFade()
 					OddJob2On = 2;
 				}
 				else {
-					fStep = Min(40.0f, OddJob2XOffset / 6.0f);
-					OddJob2XOffset = OddJob2XOffset - fStep;
+					for(unsigned n = CTimer::GetRenderTicks(); n && OddJob2XOffset > 2.0f; n--){
+						fStep = Min(40.0f, OddJob2XOffset / 6.0f);
+						OddJob2XOffset -= fStep;
+					}
 				}
 				break;
 			case 2:
@@ -1558,9 +1560,10 @@ void CHud::DrawAfterFade()
 				}
 				break;
 			case 3:
-				fStep = Max(30.0f, OddJob2XOffset / 5.0f);
-
-				OddJob2XOffset = OddJob2XOffset - fStep;
+				for(unsigned n = CTimer::GetRenderTicks(); n; n--){
+					fStep = Max(30.0f, OddJob2XOffset / 5.0f);
+					OddJob2XOffset -= fStep;
+				}
 
 				if (OddJob2XOffset < -380.0f) {
 					OddJob2OffTimer = 5000.0f;

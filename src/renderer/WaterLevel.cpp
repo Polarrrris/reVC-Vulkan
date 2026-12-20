@@ -916,10 +916,9 @@ CWaterLevel::RenderWater()
 	float fHugeSectorMaxRenderDistSqr = SQR(fHugeSectorMaxRenderDist);
 	
 	float windAddUV = CWeather::WindClipped * 0.0005f + 0.0006f;
-	
-	float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
-	
-	if ( !CTimer::GetIsPaused() )
+	float fAngle = (CTimer::GetRenderTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
+
+	for(unsigned n = CTimer::GetRenderTicks(); n && !CTimer::GetIsPaused(); n--)
 	{
 		TEXTURE_ADDU       += windAddUV;
 		TEXTURE_ADDV       += windAddUV;
@@ -1687,7 +1686,7 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 	{
 		WavesCalculatedThisFrame = true;
 
-		float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
+		float fAngle = (CTimer::GetRenderTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
 
 		RpGeometry *wavyGeometry = RpAtomicGetGeometry(ms_pWavyAtomic);
 		RwTexCoords *wavyTexCoords = RpGeometryGetVertexTexCoords(wavyGeometry, rwTEXTURECOORDINATEINDEX0);
@@ -1728,7 +1727,7 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 
 				RwRGBAAssign(wavyPreLight, &color);
 
-				if (i > 0 && i < 16 && j > 0 && j < 16)
+				for(unsigned n = CTimer::GetRenderTicks(); n && i > 0 && i < 16 && j > 0 && j < 16; n--)
 				{
 					wavyMorphVerts->x += CGeneral::GetRandomNumberInRange(-1.0f, 1.0f) * randomMove;
 					wavyMorphVerts->x *= fRandomDamp;
@@ -1952,9 +1951,9 @@ CWaterLevel::RenderWavyMask(float fX, float fY, float fZ,
 			maskMorphVerts[base+b].z = maskMorphVerts[base+c].z;
 			
 #ifndef PC_WATER
-			if (maskMorphVerts[base].z >= fMinSparkZ)
+			if (CTimer::GetRenderTicks() && maskMorphVerts[base].z >= fMinSparkZ)
 #else
-			if ( maskMorphVerts[base].z > fMinSparkZ )
+			if (CTimer::GetRenderTicks() && maskMorphVerts[base].z > fMinSparkZ)
 #endif
 			{
 				switch ( (i + j + randval) & 3 )
@@ -2202,8 +2201,8 @@ CWaterLevel::PreCalcWaterGeometry(void)
 bool
 CWaterLevel::PreCalcWavySector(RwRGBA const &color)
 {	
-	float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
-	
+	float fAngle = (CTimer::GetRenderTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
+
 	RpGeometry *wavyGeometry   = RpAtomicGetGeometry(ms_pWavyAtomic);
 
 	RwTexCoords *wavyTexCoords = RpGeometryGetVertexTexCoords(wavyGeometry, rwTEXTURECOORDINATEINDEX0);
@@ -2247,7 +2246,7 @@ CWaterLevel::PreCalcWavySector(RwRGBA const &color)
 
 			RwRGBAAssign(wavyPreLight, &color);
 			
-			if ( i > 0 && i < 16 && j > 0 && j < 16 )
+			for(unsigned n = CTimer::GetRenderTicks(); n && i > 0 && i < 16 && j > 0 && j < 16; n--)
 			{
 				wavyMorphVerts->x += CGeneral::GetRandomNumberInRange(-1.0f, 1.0f) * randomMove;
 				wavyMorphVerts->x *= fRandomDamp;
@@ -2374,7 +2373,7 @@ CWaterLevel::PreCalcWavyMask(float fX, float fY, float fZ,
 			maskMorphVerts[base+c].z = maskMorphVerts[base+d].z;
 			maskMorphVerts[base+b].z = maskMorphVerts[base+c].z;
 			
-			if ( maskMorphVerts[base].z > fMinSparkZ )
+			if (CTimer::GetRenderTicks() && maskMorphVerts[base].z > fMinSparkZ)
 			{
 				switch ( (i + j + randval) & 3 )
 				{
@@ -2637,7 +2636,7 @@ CWaterLevel::RenderBoatWakes(void)
 inline float
 _GetWindedWave(float fX, float fY)
 {
-	float fAngle = (CTimer::GetTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);	
+	float fAngle = (CTimer::GetRenderTimeInMilliseconds() & 4095) * (TWOPI / 4096.0f);
 	float x = WATER_HUGE_X(fX + WATER_X_OFFSET);
 	float y = WATER_HUGE_Y(fY);
 	

@@ -87,7 +87,13 @@ void CTimer::Shutdown(void)
 }
 
 #ifdef FIX_BUGS
+#ifdef REVC_FIXED30
+void CTimer::Update(void) { UpdateInternal(false); }
+void CTimer::UpdateFixed(void) { UpdateInternal(true); }
+void CTimer::UpdateInternal(bool fixed)
+#else
 void CTimer::Update(void)
+#endif
 { 
 	static double frameTimeLogical = 0.0;
 	static double frameTimeFraction = 0.0;
@@ -126,6 +132,14 @@ void CTimer::Update(void)
 
 		dblUpdInMs = (double)updInMs;
 	}
+
+#ifdef REVC_FIXED30
+	// Keep the wall-clock baseline current for streaming and menu transitions.
+	if(fixed){
+		dblUpdInMs = 1000.0 / 30.0;
+		frameTime = dblUpdInMs * ms_fTimeScale;
+	}
+#endif
 
 	// count frames as if we're running at 30 fps
 	m_LogicalFramesPassed = 0;

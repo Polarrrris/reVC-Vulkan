@@ -111,9 +111,31 @@ public:
 };
 
 
+#ifdef REVC_FIXED30
+struct FixedMarkerState
+{
+	bool pending, displayed;
+
+	// HUD markers are queued after the previous draw, not by the game tick.
+	bool beginTick(bool used, bool first)
+	{
+		if(first) pending = used;
+		return pending;
+	}
+	bool draw(bool used, unsigned ticks)
+	{
+		displayed = used || (!ticks && displayed);
+		return displayed;
+	}
+};
+#endif
+
 class C3dMarkers
 {
 public:
+#ifdef REVC_FIXED30
+	static void BeginFixedTick(bool first);
+#endif
 	static void Init();
 	static void Shutdown();
 	static C3dMarker *PlaceMarker(uint32 id, uint16 type, CVector &pos, float size, uint8 r, uint8 g, uint8 b, uint8 a, uint16 pulsePeriod, float pulseFraction, int16 rotateRate);

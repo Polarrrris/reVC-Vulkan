@@ -14,6 +14,9 @@ class CTimer
 #ifdef FIX_BUGS
 	static uint32 m_LogicalFrameCounter;
 	static uint32 m_LogicalFramesPassed;
+#ifdef REVC_FIXED30
+	static void UpdateInternal(bool fixed);
+#endif
 #endif
 public:
 	static bool  m_UserPause;
@@ -22,7 +25,12 @@ public:
 	static const float &GetTimeStep(void) { return ms_fTimeStep; }
 	static void SetTimeStep(float ts) { ms_fTimeStep = ts; }
 	static float GetTimeStepInSeconds() { return ms_fTimeStep / 50.0f; }
-	static uint32 GetTimeStepInMilliseconds() { return ms_fTimeStep / 50.0f * 1000.0f; }
+	static uint32 GetTimeStepInMilliseconds() {
+#ifdef REVC_FIXED30
+		if(IsFixedRender()) return Presentation().deltaMs;
+#endif
+		return ms_fTimeStep / 50.0f * 1000.0f;
+	}
 	static const float &GetTimeStepNonClipped(void) { return ms_fTimeStepNonClipped; }
 	static float GetTimeStepNonClippedInSeconds(void) { return ms_fTimeStepNonClipped / 50.0f; }
 	static float GetTimeStepNonClippedInMilliseconds(void) { return ms_fTimeStepNonClipped / 50.0f * 1000.0f; }
@@ -49,6 +57,46 @@ public:
 	static void Initialise(void);
 	static void Shutdown(void);
 	static void Update(void);
+#ifdef REVC_FIXED30
+	static void UpdateFixed(void);
+	struct RenderTime { int ticks; float alpha; uint32 deltaMs; };
+	static RenderTime &Presentation(void) { static RenderTime state = {-1, 1.0f, 0}; return state; }
+	static bool IsFixedRender(void) { return Presentation().ticks >= 0; }
+#endif
+	// Stable per emitter and tick, independent of draw order and refresh rate.
+	static uint32 VisualRandom(uint32 seed) {
+#ifdef REVC_FIXED30
+		if(IsFixedRender()){
+			uint32 x = seed + 0x9e3779b9u * (m_FrameCounter + 1u);
+			x = (x ^ (x >> 16)) * 0x7feb352du;
+			x = (x ^ (x >> 15)) * 0x846ca68bu;
+			return (x ^ (x >> 16)) & MYRAND_MAX;
+		}
+#endif
+		return myrand() & MYRAND_MAX;
+	}
+	static float GetEmissionStep(void) {
+#ifdef REVC_FIXED30
+		if(IsFixedRender()) return GetDefaultTimeStep() * GetTimeScale();
+#endif
+		return GetTimeStep();
+	}
+	// Discrete draw-time effects advance once per simulation step, not per draw.
+	static unsigned GetRenderTicks(void) {
+#ifdef REVC_FIXED30
+		if(IsFixedRender()) return unsigned(Presentation().ticks);
+#endif
+		return 1;
+	}
+	static uint32 GetRenderTimeInMilliseconds(void) {
+#ifdef REVC_FIXED30
+		if(IsFixedRender()){
+			uint32 span = m_snTimeInMilliseconds - m_snPreviousTimeInMilliseconds;
+			return m_snPreviousTimeInMilliseconds + uint32(span * Presentation().alpha);
+		}
+#endif
+		return m_snTimeInMilliseconds;
+	}
 	static void Suspend(void);
 	static void Resume(void);
 	static uint32 GetCyclesPerMillisecond(void);

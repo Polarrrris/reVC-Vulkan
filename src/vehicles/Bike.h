@@ -95,6 +95,7 @@ public:
 	void SetModelIndex(uint32 id);
 	void ProcessControl(void);
 	void Teleport(CVector v);
+	void AdvanceWheelRotation(void);
 	void PreRender(void);
 	void Render(void);
 

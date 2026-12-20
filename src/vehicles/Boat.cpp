@@ -926,17 +926,16 @@ CBoat::BlowUpCar(CEntity *culprit)
 		RpAtomicSetFlags(atomic, 0);
 }
 
+// In fixed mode only the simulation advances these local transforms.
 void
-CBoat::PreRender(void)
+CBoat::AdvanceMovingParts(float &steeringUpDown)
 {
 	CMatrix matrix;
 	CVector pos;
-	RpAtomic *atomic;
 
 	if(GetModelIndex() == MI_SKIMMER){
 		m_fMovingRotation += m_fMovingSpeed*CTimer::GetTimeStep();
 		if(m_fMovingRotation > TWOPI) m_fMovingRotation -= TWOPI;
-		int alpha = (1.0f - Min(2.0f*m_fMovingSpeed*8.0f/PI, 1.0f))*255.0f;
 		if(GetStatus() == STATUS_PLAYER || GetStatus() == STATUS_PLAYER_REMOTE || GetStatus() == STATUS_PLAYER_PLAYBACKFROMBUFFER){
 			if(m_aBoatNodes[BOAT_RUDDER]){
 				float sine = Sin(m_fSteerAngle);
@@ -963,7 +962,6 @@ CBoat::PreRender(void)
 			}
 			// FIX: Planes can also be controlled with GetCarGunUpDown
 #ifdef FIX_BUGS
-			static float steeringUpDown = 0.0f;
 #ifdef FREE_CAM
 			if(!CCamera::bFreeCam || (CCamera::bFreeCam && !CPad::IsAffectedByController))
 #endif
@@ -973,7 +971,7 @@ CBoat::PreRender(void)
 				steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
 #endif
 #else
-			float steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
+			steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
 #endif
 			if(m_aBoatNodes[BOAT_REARFLAP_LEFT]){
 				matrix.Attach(RwFrameGetMatrix(m_aBoatNodes[BOAT_REARFLAP_LEFT]));
@@ -996,11 +994,6 @@ CBoat::PreRender(void)
 			matrix.SetRotateY(m_fMovingRotation);
 			matrix.Translate(pos);
 			matrix.UpdateRW();
-
-			atomic = nil;
-			RwFrameForAllObjects(m_aBoatNodes[BOAT_MOVING], GetBoatAtomicObjectCB, &atomic);
-			if(atomic)
-				SetComponentAtomicAlpha(atomic, alpha);
 		}
 		if(m_aBoatNodes[BOAT_WINDSCREEN]){
 			matrix.Attach(RwFrameGetMatrix(m_aBoatNodes[BOAT_WINDSCREEN]));
@@ -1008,13 +1001,7 @@ CBoat::PreRender(void)
 			matrix.SetRotateY(-m_fMovingRotation);
 			matrix.Translate(pos);
 			matrix.UpdateRW();
-
-			atomic = nil;
-			RwFrameForAllObjects(m_aBoatNodes[BOAT_WINDSCREEN], GetBoatAtomicObjectCB, &atomic);
-			if(atomic)
-				SetComponentAtomicAlpha(atomic, Max(150-alpha, 0));
 		}
-		CShadows::StoreShadowForVehicle(this, VEH_SHD_TYPE_SEAPLANE);
 	}else if(GetModelIndex() == MI_COASTG || GetModelIndex() == MI_DINGHY || GetModelIndex() == MI_RIO ||
 	         GetModelIndex() == MI_SQUALO || GetModelIndex() == MI_MARQUIS){
 		if(m_aBoatNodes[BOAT_RUDDER]){
@@ -1040,7 +1027,7 @@ CBoat::PreRender(void)
 		}
 	}
 
-	if(GetModelIndex() == MI_RIO || GetModelIndex() == MI_MARQUIS){
+	if((GetModelIndex() == MI_RIO || GetModelIndex() == MI_MARQUIS) && m_aBoatNodes[BOAT_FLAP_LEFT]){
 		float axes[3] = { 0.0f, 0.0f, 0.0f };
 		m_boom.Process(this);
 		axes[m_boom.m_nAxis] = m_boom.m_fAngle;
@@ -1091,11 +1078,41 @@ CBoat::PreRender(void)
 			matrix.Translate(pos);
 
 			matrix.UpdateRW();
-			if (CVehicle::bWheelsOnlyCheat) {
-				RpAtomicRender((RpAtomic*)GetFirstObject(m_aBoatNodes[BOAT_MOVING]));
-			}
 		}
 		m_fMovingRotation += 0.02f * CTimer::GetTimeStep();
+	}
+}
+
+void
+CBoat::PreRender(void)
+{
+#ifdef REVC_FIXED30
+	if(!CTimer::IsFixedRender())
+#endif
+	{
+		static float steeringUpDown = 0.0f;
+		AdvanceMovingParts(steeringUpDown);
+	}
+	// Submit visual effects without modifying the interpolated local poses.
+	if(GetModelIndex() == MI_SKIMMER){
+		int alpha = (1.0f - Min(2.0f*m_fMovingSpeed*8.0f/PI, 1.0f))*255.0f;
+		RpAtomic *atomic;
+		if(m_aBoatNodes[BOAT_MOVING]){
+			atomic = nil;
+			RwFrameForAllObjects(m_aBoatNodes[BOAT_MOVING], GetBoatAtomicObjectCB, &atomic);
+			if(atomic)
+				SetComponentAtomicAlpha(atomic, alpha);
+		}
+		if(m_aBoatNodes[BOAT_WINDSCREEN]){
+			atomic = nil;
+			RwFrameForAllObjects(m_aBoatNodes[BOAT_WINDSCREEN], GetBoatAtomicObjectCB, &atomic);
+			if(atomic)
+				SetComponentAtomicAlpha(atomic, Max(150-alpha, 0));
+		}
+		CShadows::StoreShadowForVehicle(this, VEH_SHD_TYPE_SEAPLANE);
+	}else if(GetModelIndex() == MI_PREDATOR || GetModelIndex() == MI_REEFER){
+		if(m_aBoatNodes[BOAT_MOVING] && CVehicle::bWheelsOnlyCheat)
+			RpAtomicRender((RpAtomic*)GetFirstObject(m_aBoatNodes[BOAT_MOVING]));
 	}
 }
 
@@ -1106,7 +1123,7 @@ void
 CBoat::Render()
 {
 	((CVehicleModelInfo*)CModelInfo::GetModelInfo(GetModelIndex()))->SetVehicleColour(m_currentColour1, m_currentColour2);
-	m_nSetPieceExtendedRangeTime = CTimer::GetTimeInMilliseconds() + 3000;
+	if(CTimer::GetRenderTicks()) m_nSetPieceExtendedRangeTime = CTimer::GetTimeInMilliseconds() + 3000;
 	if (!CVehicle::bWheelsOnlyCheat)
 		CEntity::Render();
 #ifdef NEW_RENDERER

@@ -86,6 +86,11 @@ public:
 	void SetModelIndex(uint32 id);
 	void ProcessControl(void);
 	void Teleport(CVector v);
+	void AdvanceWheelRotation(void);
+	void AdvanceMovingParts(void);
+	void UpdateSimpleWheelContacts(void);
+	void EmitVehicleParticles(class CVehicleModelInfo *mi);
+	void RenderVehicleParts(class CVehicleModelInfo *mi);
 	void PreRender(void);
 	void Render(void);
 

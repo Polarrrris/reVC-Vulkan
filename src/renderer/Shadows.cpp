@@ -485,6 +485,19 @@ CShadows::StoreShadowToBeRendered(uint8 ShadowType, RwTexture *pTexture, CVector
 }
 
 
+// Use the presented transform without changing collision or world-sector state.
+static CMatrix
+ShadowTransform(CEntity *entity)
+{
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender() && entity->m_rwObject){
+		RwFrame *frame = rwObjectGetParent(entity->m_rwObject);
+		if(frame) return CMatrix(RwFrameGetMatrix(frame));
+	}
+#endif
+	return entity->GetMatrix();
+}
+
 void
 CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 {
@@ -492,7 +505,8 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 
 	if ( CTimeCycle::GetShadowStrength() != 0 )
 	{
-		CVector CarPos = pCar->GetPosition();
+		CMatrix transform = ShadowTransform(pCar);
+		CVector CarPos = transform.GetPosition();
 		float fDistToCamSqr = (CarPos - TheCamera.GetPosition()).MagnitudeSqr2D();
 
 		if ( CCutsceneMgr::IsRunning() )
@@ -587,8 +601,8 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 			}
 
 			
-			CarPos.x -= pCar->GetForward().x * (((fVehicleHeight/2) - pCar->GetColModel()->boundingBox.max.y)*size);
-			CarPos.y -= pCar->GetForward().y * (((fVehicleHeight/2) - pCar->GetColModel()->boundingBox.max.y)*size);
+			CarPos.x -= transform.GetForward().x * (((fVehicleHeight/2) - pCar->GetColModel()->boundingBox.max.y)*size);
+			CarPos.y -= transform.GetForward().y * (((fVehicleHeight/2) - pCar->GetColModel()->boundingBox.max.y)*size);
 			
 			RwTexture *tex = gpShadowCarTex;
 			switch ( type )
@@ -599,7 +613,7 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 					float mul = 5.092958f * wheelZ + 1.0f;
 					if (pCar->GetStatus() == STATUS_PHYSICS)
 					{
-						float z = pCar->GetRight().z;
+						float z = transform.GetRight().z;
 						if (z > 0.6f)
 							mul += 4.0f * z;
 					}
@@ -628,31 +642,31 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 					break;
 			}
 			
-			float frontx = pCar->GetForward().x;
-			float fronty = pCar->GetForward().y;
-			float sidex  = pCar->GetRight().x;
-			float sidey  = pCar->GetRight().y;
+			float frontx = transform.GetForward().x;
+			float fronty = transform.GetForward().y;
+			float sidex  = transform.GetRight().x;
+			float sidey  = transform.GetRight().y;
 			
 			switch ( type )
 			{
 				case VEH_SHD_TYPE_BIKE:
-					if ( Abs(pCar->GetRight().z) > 0.6f )
+					if ( Abs(transform.GetRight().z) > 0.6f )
 					{
-						sidex = pCar->GetUp().x;
-						sidey = pCar->GetUp().y;
+						sidex = transform.GetUp().x;
+						sidey = transform.GetUp().y;
 					}
 					break;
 					
 				case VEH_SHD_TYPE_HELI:
-					if ( Abs(pCar->GetRight().z) > 0.57f )
+					if ( Abs(transform.GetRight().z) > 0.57f )
 					{
-						sidex = pCar->GetUp().x;
-						sidey = pCar->GetUp().y;
+						sidex = transform.GetUp().x;
+						sidey = transform.GetUp().y;
 					}
-					if ( Abs(pCar->GetForward().z) > 0.57f )
+					if ( Abs(transform.GetForward().z) > 0.57f )
 					{
-						frontx = pCar->GetUp().x;
-						fronty = pCar->GetUp().y;
+						frontx = transform.GetUp().x;
+						fronty = transform.GetUp().y;
 					}
 					break;
 			}
@@ -669,7 +683,7 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 			
 			if ( pCar->m_vecMoveSpeed.Magnitude() * CTimeStep::ms_fTimeStep > 0.1f || bDrawOnBuildings )
 			{
-				if ( pCar->GetUp().z > 0.0f )
+				if ( transform.GetUp().z > 0.0f )
 				{
 					StoreShadowToBeRendered(SHADOWTYPE_DARK, tex, &CarPos,
 						frontx * (fVehicleHeight / 2),
@@ -692,7 +706,7 @@ CShadows::StoreShadowForVehicle(CVehicle *pCar, VEH_SHD_TYPE type)
 			}
 			else
 			{
-				if ( pCar->GetUp().z > 0.0f )
+				if ( transform.GetUp().z > 0.0f )
 				{
 					StoreStaticShadow((uintptr)pCar + 1, SHADOWTYPE_DARK, tex, &CarPos,
 						frontx * (fVehicleHeight / 2),
@@ -886,7 +900,7 @@ CShadows::StoreShadowForPedObject(CEntity *pPedObject, float fDisplacementX, flo
 {	
 	ASSERT(pPedObject != nil);
 
-	CVector PedPos = pPedObject->GetPosition();
+	CVector PedPos = ShadowTransform(pPedObject).GetPosition();
 
 	float fDistToCamSqr = (PedPos - TheCamera.GetPosition()).MagnitudeSqr2D();
 

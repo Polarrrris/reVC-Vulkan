@@ -3,6 +3,10 @@
 #include "main.h"
 #include "General.h"
 #include "Entity.h"
+#ifdef REVC_FIXED30
+#include "Object.h"
+#include "FixedWorld.h"
+#endif
 #include "RenderBuffer.h"
 #include "TxdStore.h"
 #include "Camera.h"
@@ -260,15 +264,7 @@ CCoronas::Render(void)
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
 
 	for(i = 0; i < NUMCORONAS; i++){
-		for(j = 5; j > 0; j--){
-			aCoronas[i].prevX[j] = aCoronas[i].prevX[j-1];
-			aCoronas[i].prevY[j] = aCoronas[i].prevY[j-1];
-			aCoronas[i].prevRed[j] = aCoronas[i].prevRed[j-1];
-			aCoronas[i].prevGreen[j] = aCoronas[i].prevGreen[j-1];
-			aCoronas[i].prevBlue[j] = aCoronas[i].prevBlue[j-1];
-			aCoronas[i].hasValue[j] = aCoronas[i].hasValue[j-1];
-		}
-		aCoronas[i].hasValue[0] = false;
+		aCoronas[i].BeginStreakDraw(CTimer::GetRenderTicks());
 
 		if(aCoronas[i].id == 0 ||
 		   aCoronas[i].fadeAlpha == 0 && aCoronas[i].alpha == 0)
@@ -665,7 +661,7 @@ CCoronas::DoSunAndMoon(void)
 	sunCoors += TheCamera.GetPosition();
 
 	if(CTimeCycle::GetSunDirection().z > -0.2f){
-		float size = ((CGeneral::GetRandomNumber()&0xFF) * 0.005f + 10.0f) * CTimeCycle::GetSunSize();
+		float size = ((CTimer::VisualRandom(0x434F5200u)&0xFF) * 0.005f + 10.0f) * CTimeCycle::GetSunSize();
 		RegisterCorona(SUN_CORE,
 			CTimeCycle::GetSunCoreRed(), CTimeCycle::GetSunCoreGreen(), CTimeCycle::GetSunCoreBlue(),
 			255, sunCoors, size,
@@ -736,8 +732,19 @@ CEntity::ProcessLightsForEntity(void)
 	bool lightOn, lightFlickering;
 	uint32 flashTimer1, flashTimer2, flashTimer3;
 
-	if(bRenderDamaged || !bIsVisible || GetUp().z < 0.96f)
-		return;
+	if(bRenderDamaged || !bIsVisible) return;
+	CMatrix pose(GetMatrix());
+	CVector eye = TheCamera.GetPosition();
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender()){
+		if(IsObject() && m_rwObject){
+			RwFrame *root = rwObjectGetParent(m_rwObject);
+			if(root) pose.Attach(RwFrameGetMatrix(root));
+		}
+		eye = RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))->pos;
+	}
+#endif
+	if(pose.GetUp().z < 0.96f) return;
 
 	flashTimer1 = 0;
 	flashTimer2 = 0;
@@ -749,7 +756,7 @@ CEntity::ProcessLightsForEntity(void)
 
 		switch(effect->type){
 		case EFFECT_LIGHT:
-			pos = GetMatrix() * effect->pos;
+			pos = pose * effect->pos;
 
 			lightOn = false;
 			lightFlickering = false;
@@ -843,10 +850,13 @@ CEntity::ProcessLightsForEntity(void)
 			}
 
 			if(effect->light.flags & LIGHTFLAG_HIDE_OBJECT){
-				if(lightOn)
-					bDoNotRender = false;
-				else
-					bDoNotRender = true;
+#ifdef REVC_FIXED30
+				if(CTimer::IsFixedRender()){
+					if(!IsObject()) return;
+					FixedWorld::saveEffect(static_cast<CObject*>(this));
+				}
+#endif
+				bDoNotRender = !lightOn;
 				return;
 			}
 
@@ -930,11 +940,12 @@ CEntity::ProcessLightsForEntity(void)
 
 		case EFFECT_SUNGLARE:
 			if(CWeather::SunGlare >= 0.0f){
-				CVector pos = GetMatrix() * effect->pos;
-				CVector glareDir = pos - GetPosition();
+				CVector pos = pose * effect->pos;
+				CVector glareDir = pos - pose.GetPosition();
 				glareDir.Normalise();
-				CVector camDir = TheCamera.GetPosition() - pos;
+				CVector camDir = eye - pos;
 				float dist = camDir.Magnitude();
+				if(dist == 0.0f) break;
 				camDir *= 2.0f/dist;
 				glareDir += camDir;
 				glareDir.Normalise();

@@ -5,6 +5,7 @@
 #include "RwHelper.h"
 #include "ModelIndices.h"
 #include "Timer.h"
+#include "FixedWorld.h"
 #include "Entity.h"
 #include "Object.h"
 #include "World.h"
@@ -306,6 +307,27 @@ CEntity::HasPreRenderEffects(void)
 	   IsLightWithPreRenderEffects(GetModelIndex());
 }
 
+// Keep the visual pickup pose in RW until drawing finishes, not in game state.
+static void
+PreRenderPickup(CEntity *entity, void (*effects)(CEntity *))
+{
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender()){
+		FixedWorld::saveEffect(static_cast<CObject*>(entity));
+		CMatrix saved(entity->GetMatrix());
+		effects(entity);
+		entity->GetMatrix().UpdateRW();
+		entity->UpdateRwFrame();
+		// Assignment would also overwrite the attached RW presentation matrix.
+		entity->GetMatrix().CopyOnlyMatrix(saved);
+		return;
+	}
+#endif
+	effects(entity);
+	entity->GetMatrix().UpdateRW();
+	entity->UpdateRwFrame();
+}
+
 void
 CEntity::PreRender(void)
 {
@@ -325,24 +347,18 @@ CEntity::PreRender(void)
 		break;
 	case ENTITY_TYPE_OBJECT:
 		if(GetModelIndex() == MI_COLLECTABLE1){
-			CPickups::DoCollectableEffects(this);
-			GetMatrix().UpdateRW();
-			UpdateRwFrame();
+			PreRenderPickup(this, CPickups::DoCollectableEffects);
 		}else if(GetModelIndex() == MI_MONEY){
-			CPickups::DoMoneyEffects(this);
-			GetMatrix().UpdateRW();
-			UpdateRwFrame();
+			PreRenderPickup(this, CPickups::DoMoneyEffects);
 		}else if(GetModelIndex() == MI_NAUTICALMINE ||
 		         GetModelIndex() == MI_CARMINE ||
 		         GetModelIndex() == MI_BRIEFCASE){
 			if(((CObject*)this)->bIsPickup){
-				CPickups::DoMineEffects(this);
-				GetMatrix().UpdateRW();
-				UpdateRwFrame();
+				PreRenderPickup(this, CPickups::DoMineEffects);
 			}
 		}else if(GetModelIndex() == MI_MISSILE){
 			CVector pos = GetPosition();
-			float flicker = (CGeneral::GetRandomNumber() & 0xF)/(float)0x10;
+			float flicker = (CTimer::VisualRandom(uint32(m_randomSeed) ^ 0x4D495301u) & 0xF)/(float)0x10;
 			CShadows::StoreShadowToBeRendered(SHADOWTYPE_ADDITIVE,
 				gpShadowExplosionTex, &pos,
 				8.0f, 0.0f, 0.0f, -8.0f,
@@ -363,9 +379,7 @@ CEntity::PreRender(void)
 		}else if(IsGlass(GetModelIndex())){
 			PreRenderForGlassWindow();
 		}else if (((CObject*)this)->bIsPickup) {
-			CPickups::DoPickUpEffects(this);
-			GetMatrix().UpdateRW();
-			UpdateRwFrame();
+			PreRenderPickup(this, CPickups::DoPickUpEffects);
 		} else if (GetModelIndex() == MI_GRENADE) {
 			CMotionBlurStreaks::RegisterStreak((uintptr)this,
 				100, 100, 100,

@@ -14,6 +14,9 @@ long _dwOperatingSystemVersion;
 #include "skeleton.h"
 #include "platform.h"
 #include "crossplatform.h"
+#ifdef RW_VULKAN
+#include <SDL_vulkan.h>
+#endif
 
 #include "main.h"
 #include "FileMgr.h"
@@ -176,7 +179,10 @@ psTimer(void)
 void
 psMouseSetPos(RwV2d *pos)
 {
-	SDL_WarpMouseInWindow(PSGLOBAL(window), pos->x, pos->y);
+	int w, h;
+	SDL_GetWindowSize(PSGLOBAL(window), &w, &h);
+	if(w > 0 && h > 0 && RsGlobal.width > 0 && RsGlobal.height > 0)
+		SDL_WarpMouseInWindow(PSGLOBAL(window), pos->x * w / RsGlobal.width, pos->y * h / RsGlobal.height);
 	PSGLOBAL(lastMousePos.x) = (RwInt32)pos->x;
 	PSGLOBAL(lastMousePos.y) = (RwInt32)pos->y;
 }
@@ -1045,33 +1051,25 @@ void dummyHandler(int sig){
 }
 #endif
 
-void resizeCB(int width, int height) {
-	/*
-	* Handle event to ensure window contents are displayed during re-size
-	* as this can be disabled by the user, then if there is not enough
-	* memory things don't work.
-	*/
-	/* redraw window */
-
-	if (RwInitialised && gGameState == GS_PLAYING_GAME)
-	{
-		RsEventHandler(rsIDLE, (void *)TRUE);
-	}
-
-	if (RwInitialised && height > 0 && width > 0) {
-		RwRect r;
-
-		// TODO fix artifacts of resizing with mouse
-		RsGlobal.maximumHeight = height;
-		RsGlobal.maximumWidth = width;
-
-		r.x = 0;
-		r.y = 0;
-		r.w = width;
-		r.h = height;
-
-		RsEventHandler(rsCAMERASIZE, &r);
-	}
+// Resize before rendering, never by recursively advancing the game from an event.
+static void syncDrawableSize(void)
+{
+	if(!RwInitialised || !Scene.camera || !PSGLOBAL(window))
+		return;
+	int w = 0, h = 0;
+#ifdef RW_VULKAN
+	SDL_Vulkan_GetDrawableSize(PSGLOBAL(window), &w, &h);
+#else
+	SDL_GL_GetDrawableSize(PSGLOBAL(window), &w, &h);
+#endif
+	if(w <= 0 || h <= 0 || (w == RsGlobal.width && h == RsGlobal.height))
+		return;
+	RwRect r = {0, 0, w, h};
+	RsEventHandler(rsCAMERASIZE, &r);
+	RsGlobal.maximumWidth = r.w;
+	RsGlobal.maximumHeight = r.h;
+	if(getenv("RW_VK_TRACE_SIZE"))
+		fprintf(stderr, "reVC drawable %dx%d, camera %dx%d\n", w, h, r.w, r.h);
 }
 
 void scrollCB(double xoffset, double yoffset) {
@@ -1223,11 +1221,11 @@ cursorCB(double xpos, double ypos) {
 	if (!FrontEndMenuManager.m_bMenuActive)
 		return;
 
-	// TODO remove?
-	//int winw, winh;
-	//SDL_GetWindowSize(PSGLOBAL(window), &winw, &winh);
-	FrontEndMenuManager.m_nMouseTempPosX = xpos; // * (RsGlobal.maximumWidth / winw);
-	FrontEndMenuManager.m_nMouseTempPosY = ypos; // * (RsGlobal.maximumHeight / winh);
+	int w, h;
+	SDL_GetWindowSize(PSGLOBAL(window), &w, &h);
+	if(w <= 0 || h <= 0) return;
+	FrontEndMenuManager.m_nMouseTempPosX = xpos * RsGlobal.width / w;
+	FrontEndMenuManager.m_nMouseTempPosY = ypos * RsGlobal.height / h;
 }
 
 void
@@ -1340,7 +1338,7 @@ main(int argc, char *argv[])
 	{
 		RsEventHandler(rsTERMINATE, nil);
 
-		return 0;
+		return 1;
 	}
 
 	psPostRWinit();
@@ -1461,6 +1459,7 @@ main(int argc, char *argv[])
 #endif
 		{
 			inputEventHandler();
+			syncDrawableSize();
 
 #ifndef MASTER
 			if (gbModelViewer) {

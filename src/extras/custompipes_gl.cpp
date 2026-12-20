@@ -1,6 +1,6 @@
 #include "common.h"
 
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 #include "main.h"
 #include "RwHelper.h"
 #include "Lights.h"

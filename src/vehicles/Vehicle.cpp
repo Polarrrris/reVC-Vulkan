@@ -2218,24 +2218,52 @@ CVehicle::HeliDustGenerate(CEntity *heli, float radius, float ground, int rnd)
 #define GLARE_MIN_ANGLE (0.99f)
 #define GLARE_FULL_ANGLE (0.995f)
 
+// Take a detached copy: changing a render-space offset must not write back to RW.
+CMatrix
+CVehicle::GetRenderMatrix(void)
+{
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender() && m_rwObject){
+		RwFrame *root = rwObjectGetParent(m_rwObject);
+		if(root){
+			CMatrix pose(RwFrameGetMatrix(root));
+			pose.Detach();
+			return pose;
+		}
+	}
+#endif
+	return GetMatrix();
+}
+
+CVector
+CVehicle::GetRenderEye(void)
+{
+#ifdef REVC_FIXED30
+	if(CTimer::IsFixedRender()) return RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))->pos;
+#endif
+	return TheCamera.GetPosition();
+}
+
 void
 CVehicle::DoSunGlare(void)
 {
-	if(bRenderScorched || GetPosition().z < 0.0f ||
+	CMatrix pose = GetRenderMatrix();
+	if(bRenderScorched || pose.GetPosition().z < 0.0f ||
 	   GetVehicleAppearance() != VEHICLE_APPEARANCE_CAR || CWeather::SunGlare <= 0.0f)
 		return;
 
-	CVector camDir = TheCamera.GetPosition() - GetPosition();
+	CVector camDir = GetRenderEye() - pose.GetPosition();
 	float dist = camDir.Magnitude();
+	if(dist <= GLARE_MIN_DIST) return;
 	camDir *= 2.0f/dist;
 	CVector glareVec = camDir + CTimeCycle::GetSunDirection();
 	CVector localGlareVec;
-	localGlareVec.x = DotProduct(glareVec, GetRight());
-	localGlareVec.y = DotProduct(glareVec, GetForward());
+	localGlareVec.x = DotProduct(glareVec, pose.GetRight());
+	localGlareVec.y = DotProduct(glareVec, pose.GetForward());
 	localGlareVec.z = 0.0;
 	localGlareVec.Normalise();
 
-	CVector2D fwd2D = GetForward();
+	CVector2D fwd2D = pose.GetForward();
 	fwd2D.Normalise();
 	CVector2D camDir2D = camDir;
 	camDir2D.Normalise();
@@ -2250,12 +2278,8 @@ CVehicle::DoSunGlare(void)
 	else
 		return;
 	// check distance
-	if(dist > GLARE_FULL_DIST){
-		// no max distance
-	}else if(dist > GLARE_MIN_DIST)
+	if(dist <= GLARE_FULL_DIST)
 		strength *= (dist - GLARE_MIN_DIST)/(GLARE_FULL_DIST - GLARE_MIN_DIST);
-	else
-		return;
 
 	float intens = 0.8f * strength * CWeather::SunGlare;
 	int r = intens * (CTimeCycle::GetSunCoreRed() + 2*255)/3.0f;
@@ -2305,7 +2329,7 @@ CVehicle::DoSunGlare(void)
 		float dx = mid.x - vert1.x;
 		float dist = 1.4f * Min(Abs(dx), Abs(dy));
 		if(dist > 0.6f){
-			CVector pos = GetMatrix() * (dist * localGlareVec + mid) + camDir;
+			CVector pos = pose * (dist * localGlareVec + mid) + camDir;
 			CCoronas::RegisterCorona((uintptr)this + 27 + i,
 				r, g, b, 255,
 				pos, 0.9f*CWeather::SunGlare, 90.0f,

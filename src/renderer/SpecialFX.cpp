@@ -227,8 +227,8 @@ CSpecialFX::Render2DFXs(void)
 		RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 		CSprite2d::Draw2DPolygon(0.0, tmp, SCREEN_WIDTH, tmp, 0.0, tmp + 70.0f, SCREEN_WIDTH, tmp + 70.0f, CRGBA(100, 100, 100, 60));
 		for (int32 i = 0; i < 200; i++) {
-			int32 posX = CGeneral::GetRandomNumber() % (int32)SCREEN_WIDTH;
-			int32 posY = CGeneral::GetRandomNumber() % (int32)SCREEN_HEIGHT;
+			int32 posX = CTimer::VisualRandom(0x53465800u + uint32(i) * 2u) % (int32)SCREEN_WIDTH;
+			int32 posY = CTimer::VisualRandom(0x53465801u + uint32(i) * 2u) % (int32)SCREEN_HEIGHT;
 			CSprite2d::DrawRect(CRect(posX, posY + 2, posX+20, posY), CRGBA(255, 255, 255, 64));
 		}
 	}
@@ -727,9 +727,24 @@ C3dMarker C3dMarkers::m_aMarkerArray[NUM3DMARKERS];
 int32 C3dMarkers::NumActiveMarkers;
 RpClump* C3dMarkers::m_pRpClumpArray[NUMMARKERTYPES];
 
+#ifdef REVC_FIXED30
+static FixedMarkerState markerState[NUM3DMARKERS];
+
+void
+C3dMarkers::BeginFixedTick(bool first)
+{
+	for(int i = 0; i < NUM3DMARKERS; ++i)
+		m_aMarkerArray[i].m_bIsUsed = markerState[i].beginTick(m_aMarkerArray[i].m_bIsUsed, first);
+}
+#endif
+
 void
 C3dMarkers::Init()
 {
+#ifdef REVC_FIXED30
+	for(int i = 0; i < NUM3DMARKERS; i++)
+		markerState[i] = {};
+#endif
 	for (int i = 0; i < NUM3DMARKERS; i++) {
 		m_aMarkerArray[i].m_pAtomic = nil;
 		m_aMarkerArray[i].m_nType = MARKERTYPE_INVALID;
@@ -779,7 +794,12 @@ C3dMarkers::Render()
 	NumActiveMarkers = 0;
 	ActivateDirectional();
 	for (int i = 0; i < NUM3DMARKERS; i++) {
-		if (m_aMarkerArray[i].m_bIsUsed) {
+#ifdef REVC_FIXED30
+		const bool used = markerState[i].draw(m_aMarkerArray[i].m_bIsUsed, CTimer::GetRenderTicks());
+#else
+		const bool used = m_aMarkerArray[i].m_bIsUsed;
+#endif
+		if (used) {
 			if (m_aMarkerArray[i].m_fCameraRange < 150.0f) {
 				m_aMarkerArray[i].Render();
 				if (m_aMarkerArray[i].m_nType == MARKERTYPE_ARROW) {
@@ -1030,7 +1050,7 @@ CBrightLights::Render(void)
 			RenderOutGeometryBuffer();
 
 		int r, g, b, a;
-		float flicker = (CGeneral::GetRandomNumber()&0xFF) * 0.2f;
+		float flicker = (CTimer::VisualRandom(0x42524900u + uint32(i))&0xFF) * 0.2f;
 		switch(aBrightLights[i].m_type){
 		case BRIGHTLIGHT_TRAFFIC_GREEN:
 			r = flicker; g = 255; b = flicker;

@@ -380,6 +380,8 @@ public:
 	void UpdateClumpAlpha(void);
 
 	static void HeliDustGenerate(CEntity *heli, float radius, float ground, int rnd);
+	CMatrix GetRenderMatrix(void);
+	static CVector GetRenderEye(void);
 	void DoSunGlare(void);
 
 	bool IsAlarmOn(void) { return m_nAlarmState != 0 && m_nAlarmState != -1 && GetStatus() != STATUS_WRECKED; }

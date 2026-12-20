@@ -705,7 +705,30 @@ RenderIndexedPrimitive_UV2(RwPrimitiveType primType, Im2DVertexUV2 *vertices, Rw
 }
 #endif
 
-#ifdef RW_GL3
+#if defined RW_GL3 && defined RW_VULKAN
+// librw's Vulkan backend streams the vertices itself
+static rw::gl3::AttribDesc im2d_UV2_attribDesc[4] = {
+	{ rw::gl3::ATTRIB_POS,        rw::gl3::ATTRIBTYPE_FLOAT, false, 4,
+		sizeof(Im2DVertexUV2), 0 },
+	{ rw::gl3::ATTRIB_COLOR,      rw::gl3::ATTRIBTYPE_UBYTE, true,  4,
+		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, r) },
+	{ rw::gl3::ATTRIB_TEXCOORDS0, rw::gl3::ATTRIBTYPE_FLOAT, false, 2,
+		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, u) },
+	{ rw::gl3::ATTRIB_TEXCOORDS1, rw::gl3::ATTRIBTYPE_FLOAT, false, 2,
+		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, u2) }
+};
+
+void openim2d_uv2(void) {}
+void closeim2d_uv2(void) {}
+
+void
+RenderIndexedPrimitive_UV2(RwPrimitiveType primType, Im2DVertexUV2 *vertices, RwInt32 numVertices, RwImVertexIndex *indices, RwInt32 numIndices)
+{
+	assert(rw::gl3::im2dOverrideShader);
+	rw::gl3::im2DRenderIndexedPrimitiveCustom((rw::PrimitiveType)primType, im2d_UV2_attribDesc, 4,
+		vertices, numVertices, indices, numIndices);
+}
+#elif defined RW_GL3
 // different than im2d
 #define NUMINDICES 1024
 #define NUMVERTICES 1024

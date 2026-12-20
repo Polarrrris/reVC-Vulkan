@@ -1007,6 +1007,12 @@ CPickups::FindPickUpForThisObject(CEntity *object)
 	return &aPickUps[0];
 }
 
+static uint32
+PickupVisualRandom(CEntity *entity, uint32 salt)
+{
+	return CTimer::VisualRandom(uint32(entity->m_randomSeed) ^ salt);
+}
+
 void
 CPickups::DoPickUpEffects(CEntity *entity)
 {
@@ -1016,7 +1022,7 @@ CPickups::DoPickUpEffects(CEntity *entity)
 		entity->bDoNotRender = CTheScripts::IsPlayerOnAMission() || CDarkel::FrenzyOnGoing() || !CGame::nastyGame;
 
 	if (!entity->bDoNotRender) {
-		float modifiedSin = 0.3f * (Sin((float)((CTimer::GetTimeInMilliseconds() + (uintptr)entity) & 0x7FF) * DEGTORAD(360.0f / 0x800)) + 1.0f);
+		float modifiedSin = 0.3f * (Sin((float)((CTimer::GetRenderTimeInMilliseconds() + (uintptr)entity) & 0x7FF) * DEGTORAD(360.0f / 0x800)) + 1.0f);
 
 #ifdef FIX_BUGS
 		int16 colorId = 0;
@@ -1070,7 +1076,7 @@ CPickups::DoPickUpEffects(CEntity *entity)
 			if (timerVal < 3)
 				corona1 = false;
 			else if (timerVal == 3)
-				corona1 = (CGeneral::GetRandomNumber() & 3) != 0;
+				corona1 = (PickupVisualRandom(entity, 0x50494301u) & 3) != 0;
 			else
 				corona1 = true;
 
@@ -1078,7 +1084,7 @@ CPickups::DoPickUpEffects(CEntity *entity)
 			if (timerVal < 3)
 				corona2 = false;
 			else if (timerVal == 3)
-				corona2 = (CGeneral::GetRandomNumber() & 3) != 0;
+				corona2 = (PickupVisualRandom(entity, 0x50494302u) & 3) != 0;
 			else
 				corona2 = true;
 
@@ -1097,7 +1103,7 @@ CPickups::DoPickUpEffects(CEntity *entity)
 					SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &pos, 2.0f, 0.0f, 0.0f, -2.0f, 0,
 					aPickupColors[colorId].r * 0.3f, aPickupColors[colorId].g * 0.3f, aPickupColors[colorId].b * 0.3f,
 					4.0f, 1.0f, 40.0f, false, 0.0f);
-				float radius = (CGeneral::GetRandomNumber() & 0xF) * 0.1f + 3.0f;
+				float radius = (PickupVisualRandom(entity, 0x50494303u) & 0xF) * 0.1f + 3.0f;
 				CPointLights::AddLight(CPointLights::LIGHT_POINT, pos, CVector(0.0f, 0.0f, 0.0f), radius, aPickupColors[colorId].r / 256.0f, aPickupColors[colorId].g / 256.0f, aPickupColors[colorId].b / 256.0f, CPointLights::FOG_NONE, true);
 			} else
 				CCoronas::RegisterCorona((uintptr)entity, 0, 0, 0, 255, pos, 0.57f, 65.0f, CCoronas::TYPE_RING, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
@@ -1156,7 +1162,7 @@ CPickups::DoPickUpEffects(CEntity *entity)
 		if (model == MI_MINIGUN || model == MI_MINIGUN2)
 			scale = 1.2f;
 
-		float angle = (float)(CTimer::GetTimeInMilliseconds() & 0x7FF) * DEGTORAD(360.0f / 0x800);
+		float angle = (float)(CTimer::GetRenderTimeInMilliseconds() & 0x7FF) * DEGTORAD(360.0f / 0x800);
 		float c = Cos(angle) * scale;
 		float s = Sin(angle) * scale;
 
@@ -1231,7 +1237,7 @@ CPickups::DoMineEffects(CEntity *entity)
 	const float MAXDIST = 20.0f;
 
 	if (dist < MAXDIST) {
-		float s = Sin((float)((CTimer::GetTimeInMilliseconds() + (uintptr)entity) & 0x1FF) * DEGTORAD(360.0f / 0x200));
+		float s = Sin((float)((CTimer::GetRenderTimeInMilliseconds() + (uintptr)entity) & 0x1FF) * DEGTORAD(360.0f / 0x200));
 
 		int32 red = (MAXDIST - dist) * (0.5f * s + 0.5f) / MAXDIST * 64.0f;
 		CShadows::StoreStaticShadow((uintptr)entity, SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &pos, 2.0f, 0.0f, 0.0f, -2.0f, 0, red, 0, 0, 4.0f, 1.0f, 40.0f,
@@ -1239,7 +1245,7 @@ CPickups::DoMineEffects(CEntity *entity)
 		CCoronas::RegisterCorona((uintptr)entity, red, 0, 0, 255, pos, 0.6f, 60.0f, CCoronas::TYPE_RING, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 	}
 
-	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetTimeInMilliseconds() & 0x3FF) * DEGTORAD(360.0f / 0x400));
+	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetRenderTimeInMilliseconds() & 0x3FF) * DEGTORAD(360.0f / 0x400));
 }
 
 void
@@ -1250,7 +1256,7 @@ CPickups::DoMoneyEffects(CEntity *entity)
 	const float MAXDIST = 20.0f;
 
 	if (dist < MAXDIST) {
-		float s = Sin((float)((CTimer::GetTimeInMilliseconds() + (uintptr)entity) & 0x3FF) * DEGTORAD(360.0f / 0x400));
+		float s = Sin((float)((CTimer::GetRenderTimeInMilliseconds() + (uintptr)entity) & 0x3FF) * DEGTORAD(360.0f / 0x400));
 
 		int32 green = (MAXDIST - dist) * (0.2f * s + 0.3f) / MAXDIST * 64.0f;
 		CShadows::StoreStaticShadow((uintptr)entity, SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &pos, 2.0f, 0.0f, 0.0f, -2.0f, 0, 0, green, 0, 4.0f, 1.0f,
@@ -1258,7 +1264,7 @@ CPickups::DoMoneyEffects(CEntity *entity)
 		CCoronas::RegisterCorona((uintptr)entity, 0, green, 0, 255, pos, 0.4f, 40.0f, CCoronas::TYPE_RING, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 	}
 
-	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetTimeInMilliseconds() & 0x7FF) * DEGTORAD(360.0f / 0x800));
+	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetRenderTimeInMilliseconds() & 0x7FF) * DEGTORAD(360.0f / 0x800));
 }
 
 void
@@ -1269,7 +1275,7 @@ CPickups::DoCollectableEffects(CEntity *entity)
 	const float MAXDIST = 14.0f;
 
 	if (dist < MAXDIST) {
-		float s = Sin((float)((CTimer::GetTimeInMilliseconds() + (uintptr)entity) & 0x7FF) * DEGTORAD(360.0f / 0x800));
+		float s = Sin((float)((CTimer::GetRenderTimeInMilliseconds() + (uintptr)entity) & 0x7FF) * DEGTORAD(360.0f / 0x800));
 
 		int32 color = (MAXDIST - dist) * (0.5f * s + 0.5f) / MAXDIST * 255.0f;
 		CShadows::StoreStaticShadow((uintptr)entity, SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &pos, 2.0f, 0.0f, 0.0f, -2.0f, 0, color, color, color, 4.0f,
@@ -1277,7 +1283,7 @@ CPickups::DoCollectableEffects(CEntity *entity)
 		CCoronas::RegisterCorona((uintptr)entity, color, color, color, 255, pos, 0.6f, 40.0f, CCoronas::TYPE_HEX, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF, CCoronas::LOSCHECK_OFF, CCoronas::STREAK_OFF, 0.0f);
 	}
 
-	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetTimeInMilliseconds() & 0xFFF) * DEGTORAD(360.0f / 0x1000));
+	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetRenderTimeInMilliseconds() & 0xFFF) * DEGTORAD(360.0f / 0x1000));
 }
 
 void

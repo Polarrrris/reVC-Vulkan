@@ -599,21 +599,22 @@ CPlane::PreRender(void)
 {
 	CVehicleModelInfo *mi = (CVehicleModelInfo*)CModelInfo::GetModelInfo(GetModelIndex());
 
-	CVector lookVector = GetPosition() - TheCamera.GetPosition();
+	CMatrix body = GetRenderMatrix();
+	CVector lookVector = body.GetPosition() - GetRenderEye();
 	float camDist = lookVector.Magnitude();
 	if(camDist != 0.0f)
 		lookVector *= 1.0f/camDist;
 	else
 		lookVector = CVector(1.0f, 0.0f, 0.0f);
-	float behindness = DotProduct(lookVector, GetForward());
+	float behindness = DotProduct(lookVector, body.GetForward());
 
 	// Wing lights
 	if(behindness < 0.0f){
 		// in front of plane
 		CVector lightPos = mi->m_positions[PLANE_POS_LIGHT_RIGHT];
-		CVector lightR = GetMatrix() * lightPos;
+		CVector lightR = body * lightPos;
 		CVector lightL = lightR;
-		lightL -= GetRight()*2.0f*lightPos.x;
+		lightL -= body.GetRight()*2.0f*lightPos.x;
 
 		float intensity = -0.6f*behindness + 0.4f;
 		float size = 1.0f - behindness;
@@ -641,8 +642,8 @@ CPlane::PreRender(void)
 	}
 
 	// Tail light
-	if(CTimer::GetTimeInMilliseconds() & 0x200){
-		CVector pos = GetMatrix() * mi->m_positions[PLANE_POS_LIGHT_TAIL];
+	if(CTimer::GetRenderTimeInMilliseconds() & 0x200){
+		CVector pos = body * mi->m_positions[PLANE_POS_LIGHT_TAIL];
 
 		CCoronas::RegisterCorona((uintptr)this + 12, 255, 0, 0, 255,
 			pos, 1.0f, 120.0f,
@@ -653,9 +654,14 @@ CPlane::PreRender(void)
 #ifdef CPLANE_ROTORS
 	CMatrix mat;
 	CVector pos;
-	m_fRotorRotation += 3.14f/6.5f;
-	if(m_fRotorRotation > 6.28f)
-		m_fRotorRotation -= 6.28f;
+#ifdef REVC_FIXED30
+	if(!CTimer::IsFixedRender())
+#endif
+	{
+		m_fRotorRotation += 3.14f/6.5f;
+		if(m_fRotorRotation > 6.28f)
+			m_fRotorRotation -= 6.28f;
+	}
 
 	if(m_aPlaneNodes[PLANE_TOPROTOR]){
 		mat.Attach(RwFrameGetMatrix(m_aPlaneNodes[PLANE_TOPROTOR]));

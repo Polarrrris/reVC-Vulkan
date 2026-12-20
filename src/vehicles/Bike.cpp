@@ -1281,6 +1281,27 @@ CBike::Teleport(CVector pos)
 }
 
 void
+CBike::AdvanceWheelRotation(void)
+{
+	CVehicleModelInfo *mi = (CVehicleModelInfo*)CModelInfo::GetModelInfo(GetModelIndex());
+	CColModel *colModel = mi->GetColModel();
+	CVector front = Multiply3x3(GetMatrix(), CVector(-Sin(m_fSteerAngle), Cos(m_fSteerAngle), 0.0f));
+	for(int i = 0; i < 2; i++){
+		bool isFront = i == BIKEWHEEL_FRONT;
+		int a = isFront ? BIKESUSP_F1 : BIKESUSP_R1;
+		int b = isFront ? BIKESUSP_F2 : BIKESUSP_R2;
+		if(m_aWheelTimer[a] > 0.0f || m_aWheelTimer[b] > 0.0f){
+			float ratio = Min(m_aSuspensionSpringRatioPrev[a], m_aSuspensionSpringRatioPrev[b]);
+			CVector point(0.0f, (colModel->lines[a].p0.y - colModel->lines[b].p0.y)/2.0f,
+				colModel->lines[a].p0.z - m_aSuspensionSpringLength[a]*ratio - 0.5f*mi->m_wheelScale);
+			m_aWheelSpeed[i] = ProcessWheelRotation(isFront ? WHEEL_STATE_NORMAL : m_aWheelState[i],
+				isFront ? front : GetForward(), GetSpeed(point), 0.5f*mi->m_wheelScale);
+			m_aWheelRotation[i] += m_aWheelSpeed[i];
+		}
+	}
+}
+
+void
 CBike::PreRender(void)
 {
 	int i;
@@ -1288,7 +1309,7 @@ CBike::PreRender(void)
 
 	// Wheel particles
 
-	if(m_aWheelState[BIKEWHEEL_REAR] != WHEEL_STATE_NORMAL &&
+	if(CTimer::GetRenderTicks() && m_aWheelState[BIKEWHEEL_REAR] != WHEEL_STATE_NORMAL &&
 	   m_aWheelColPoints[BIKESUSP_R2].surfaceB != SURFACE_WATER && m_aWheelTimer[BIKESUSP_R2] > 0.0f){
 		static float smokeSize = 0.2f;
 		CVector groundPos = m_aWheelColPoints[BIKESUSP_R2].point;
@@ -1312,7 +1333,7 @@ CBike::PreRender(void)
 				groundPos + CVector(0.0f, 0.0f, 0.25f),
 				CVector(0.0f, 0.0f, 0.05f));
 		}
-	}else if(m_aWheelSkidmarkBloody[BIKEWHEEL_REAR] || m_aWheelSkidmarkUnk[BIKEWHEEL_REAR]){
+	}else if(CTimer::GetRenderTicks() && (m_aWheelSkidmarkBloody[BIKEWHEEL_REAR] || m_aWheelSkidmarkUnk[BIKEWHEEL_REAR])){
 		CVector groundPos = m_aWheelColPoints[BIKESUSP_R2].point;
 		groundPos += Sin(m_fLeanLRAngle) * 0.8f*GetColModel()->boundingBox.min.z * GetRight();
 
@@ -1330,7 +1351,7 @@ CBike::PreRender(void)
 		CClock::GetHours() < 8 && CClock::GetMinutes() < (m_randomSeed & 0x3F) ||
 		m_randomSeed/50000.0f < CWeather::Foggyness ||
 		m_randomSeed/50000.0f < CWeather::WetRoads;
-	if(shouldLightsBeOn != bLightsOn && GetStatus() != STATUS_WRECKED){
+	if(CTimer::GetRenderTicks() && shouldLightsBeOn != bLightsOn && GetStatus() != STATUS_WRECKED){
 		if(GetStatus() == STATUS_ABANDONED){
 			// Turn off lights on abandoned vehicles only when we they're far away
 			if(bLightsOn &&
@@ -1340,7 +1361,9 @@ CBike::PreRender(void)
 			bLightsOn = shouldLightsBeOn;
 	}
 
-	// Actually render the lights
+	// Keep lamp placement, view tests and projections on the same body sample.
+	CMatrix body = GetRenderMatrix();
+	CVector eye = GetRenderEye();
 	bool alarmOn = false;
 	bool alarmOff = false;
 	if(IsAlarmOn()){
@@ -1351,7 +1374,7 @@ CBike::PreRender(void)
 	}
 	if(bEngineOn && bLightsOn || alarmOn || alarmOff){
 		CalculateLeanMatrix();
-		CVector lookVector = GetPosition() - TheCamera.GetPosition();
+		CVector lookVector = body.GetPosition() - eye;
 		float camDist = lookVector.Magnitude();
 		if(camDist != 0.0f)
 			lookVector *= 1.0f/camDist;
@@ -1359,7 +1382,7 @@ CBike::PreRender(void)
 			lookVector = CVector(1.0f, 0.0f, 0.0f);
 
 		// 1.0 if directly behind car, -1.0 if in front
-		float behindness = DotProduct(lookVector, GetForward());
+		float behindness = DotProduct(lookVector, body.GetForward());
 		// 0.0 if behind car, PI if in front
 		float angle = Abs(Acos(Abs(behindness)));
 
@@ -1417,7 +1440,7 @@ CBike::PreRender(void)
 		}
 
 		// bright light
-		CBrightLights::RegisterOne(light, GetUp(), GetRight(), GetForward(), pHandling->FrontLights + BRIGHTLIGHT_FRONT);
+		CBrightLights::RegisterOne(light, body.GetUp(), body.GetRight(), body.GetForward(), pHandling->FrontLights + BRIGHTLIGHT_FRONT);
 
 		// Taillight
 
@@ -1456,12 +1479,12 @@ CBike::PreRender(void)
 		}
 
 		// bright light
-		CBrightLights::RegisterOne(light, GetUp(), GetRight(), GetForward(), pHandling->RearLights + BRIGHTLIGHT_REAR);
+		CBrightLights::RegisterOne(light, body.GetUp(), body.GetRight(), body.GetForward(), pHandling->RearLights + BRIGHTLIGHT_REAR);
 
 		// Light shadows
 		if(!alarmOff){
-			CVector pos = GetPosition();
-			CVector2D fwd(GetForward());
+			CVector pos = body.GetPosition();
+			CVector2D fwd(body.GetForward());
 			fwd.Normalise();
 			float f = headLightPos.y + 6.0f;
 			pos += CVector(f*fwd.x, f*fwd.y, 2.0f);
@@ -1475,11 +1498,11 @@ CBike::PreRender(void)
 		}
 
 		if(this == FindPlayerVehicle() && !alarmOff){
-			CPointLights::AddLight(CPointLights::LIGHT_DIRECTIONAL, GetPosition(), GetForward(),
+			CPointLights::AddLight(CPointLights::LIGHT_DIRECTIONAL, body.GetPosition(), body.GetForward(),
 				20.0f, 1.0f, 1.0f, 1.0f,
 				FindPlayerVehicle()->m_vecMoveSpeed.MagnitudeSqr2D() < sq(0.45f) ? CPointLights::FOG_NORMAL : CPointLights::FOG_NONE,
 				false);
-			CVector pos = GetPosition() - 4.0f*GetForward();
+			CVector pos = body.GetPosition() - 4.0f*body.GetForward();
 			if(m_fBrakePedal > 0.0f)
 				CPointLights::AddLight(CPointLights::LIGHT_POINT, pos, CVector(0.0f, 0.0f, 0.0f),
 					10.0f, 1.0f, 0.0f, 0.0f,
@@ -1497,9 +1520,9 @@ CBike::PreRender(void)
 		CVector light = m_leanMatrix * tailLightPos;
 
 		if(m_fBrakePedal > 0.0f || m_fGasPedal < 0.0f){
-			CVector lookVector = GetPosition() - TheCamera.GetPosition();
+			CVector lookVector = body.GetPosition() - eye;
 			lookVector.Normalise();
-			float behindness = DotProduct(lookVector, GetForward());
+			float behindness = DotProduct(lookVector, body.GetForward());
 			if(behindness > 0.0f){
 				if(m_fGasPedal < 0.0f){
 					// reversing
@@ -1510,7 +1533,7 @@ CBike::PreRender(void)
 						light, 1.2f, 50.0f*TheCamera.LODDistMultiplier,
 						CCoronas::TYPE_STAR, CCoronas::FLARE_NONE, CCoronas::REFLECTION_ON,
 						CCoronas::LOSCHECK_OFF, CCoronas::STREAK_ON, 0.0f);
-					CBrightLights::RegisterOne(light, GetUp(), GetRight(), GetForward(), pHandling->RearLights + BRIGHTLIGHT_REAR);
+					CBrightLights::RegisterOne(light, body.GetUp(), body.GetRight(), body.GetForward(), pHandling->RearLights + BRIGHTLIGHT_REAR);
 				}
 			}else{
 				CCoronas::UpdateCoronaCoors((uintptr)this + 14, light, 50.0f*TheCamera.LODDistMultiplier, 0.0f);
@@ -1526,7 +1549,7 @@ CBike::PreRender(void)
 	float fwdSpeed = DotProduct(m_vecMoveSpeed, GetForward())*180.0f;
 	int drawParticles = Abs(fwdSpeed) < 90.0f;
 	int susp = BIKESUSP_F1;
-	for(i = 0; i < 2; i++){
+	for(i = 0; CTimer::GetRenderTicks() && i < 2; i++){
 		if(i == BIKEWHEEL_REAR)
 			susp = BIKESUSP_R1;
 
@@ -1559,35 +1582,17 @@ CBike::PreRender(void)
 		}
 	}
 
-	AddDamagedVehicleParticles();
+	if(CTimer::GetRenderTicks()) AddDamagedVehicleParticles();
 	CShadows::StoreShadowForVehicle(this, VEH_SHD_TYPE_BIKE);
 
 	CMatrix mat;
 	CVector pos;
 	CColModel *colModel = mi->GetColModel();
 
-	// Wheel rotation
-	CVector frontWheelFwd = Multiply3x3(GetMatrix(), CVector(-Sin(m_fSteerAngle), Cos(m_fSteerAngle), 0.0f));
-	CVector rearWheelFwd = GetForward();
-	if(m_aWheelTimer[BIKESUSP_F1] > 0.0f || m_aWheelTimer[BIKESUSP_F2] > 0.0f){
-		float springRatio = Min(m_aSuspensionSpringRatioPrev[BIKESUSP_F1], m_aSuspensionSpringRatioPrev[BIKESUSP_F2]);
-		CVector contactPoint(0.0f,
-			(colModel->lines[BIKESUSP_F1].p0.y - colModel->lines[BIKESUSP_F2].p0.y)/2.0f,
-			colModel->lines[BIKESUSP_F1].p0.z - m_aSuspensionSpringLength[BIKESUSP_F1]*springRatio - 0.5f*mi->m_wheelScale);
-		CVector contactSpeed = GetSpeed(contactPoint);
-		// Why is wheel state always normal?
-		m_aWheelSpeed[BIKEWHEEL_FRONT] = ProcessWheelRotation(WHEEL_STATE_NORMAL, frontWheelFwd, contactSpeed, 0.5f*mi->m_wheelScale);
-		m_aWheelRotation[BIKEWHEEL_FRONT] += m_aWheelSpeed[BIKEWHEEL_FRONT];
-	}
-	if(m_aWheelTimer[BIKESUSP_R1] > 0.0f || m_aWheelTimer[BIKESUSP_R2] > 0.0f){
-		float springRatio = Min(m_aSuspensionSpringRatioPrev[BIKESUSP_R1], m_aSuspensionSpringRatioPrev[BIKESUSP_R2]);
-		CVector contactPoint(0.0f,
-			(colModel->lines[BIKESUSP_R1].p0.y - colModel->lines[BIKESUSP_R2].p0.y)/2.0f,
-			colModel->lines[BIKESUSP_R1].p0.z - m_aSuspensionSpringLength[BIKESUSP_R1]*springRatio - 0.5f*mi->m_wheelScale);
-		CVector contactSpeed = GetSpeed(contactPoint);
-		m_aWheelSpeed[BIKEWHEEL_REAR] = ProcessWheelRotation(m_aWheelState[BIKEWHEEL_REAR], rearWheelFwd, contactSpeed, 0.5f*mi->m_wheelScale);
-		m_aWheelRotation[BIKEWHEEL_REAR] += m_aWheelSpeed[BIKEWHEEL_REAR];
-	}
+#ifdef REVC_FIXED30
+	if(!CTimer::IsFixedRender())
+#endif
+		AdvanceWheelRotation();
 
 	// Front fork
 	if(m_aBikeNodes[BIKE_FORKS_FRONT]){
@@ -1678,7 +1683,7 @@ CBike::PreRender(void)
 	}
 
 	// Exhaust smoke
-	if(bEngineOn && !(pHandling->Flags & HANDLING_NO_EXHAUST) && fwdSpeed < 130.0f){
+	if(CTimer::GetRenderTicks() && bEngineOn && !(pHandling->Flags & HANDLING_NO_EXHAUST) && fwdSpeed < 130.0f){
 		CVector exhaustPos = mi->m_positions[CAR_POS_EXHAUST];
 		CVector pos1, pos2, dir;
 
@@ -1686,7 +1691,7 @@ CBike::PreRender(void)
 			dir.z = 0.0f;
 			if(fwdSpeed < 10.0f){
 				CVector steerFwd(-Sin(m_fSteerAngle), Cos(m_fSteerAngle), 0.0f);
-				steerFwd = Multiply3x3(GetMatrix(), steerFwd);
+				steerFwd = Multiply3x3(body, steerFwd);
 				float r = CGeneral::GetRandomNumberInRange(-0.06f, -0.03f);
 				dir.x = steerFwd.x * r;
 				dir.y = steerFwd.y * r;
@@ -1696,12 +1701,12 @@ CBike::PreRender(void)
 			}
 
 			bool dblExhaust = false;
-			pos1 = GetMatrix() * exhaustPos;
+			pos1 = body * exhaustPos;
 			if(pHandling->Flags & HANDLING_DBL_EXHAUST){
 				dblExhaust = true;
 				pos2 = exhaustPos;
 				pos2.x = -pos2.x;
-				pos2 = GetMatrix() * pos2;
+				pos2 = body * pos2;
 			}
 
 			static float fumesLimit = 2.0f;
@@ -1712,8 +1717,8 @@ CBike::PreRender(void)
 
 				if(GetStatus() == STATUS_PLAYER && (CTimer::GetFrameCounter()&3) == 0 &&
 				   CWeather::Rain == 0.0f){
-					CVector camDist = GetPosition() - TheCamera.GetPosition();
-					if(DotProduct(GetForward(), camDist) > 0.0f ||
+					CVector camDist = body.GetPosition() - eye;
+					if(DotProduct(body.GetForward(), camDist) > 0.0f ||
 					   TheCamera.GetLookDirection() == LOOKING_LEFT ||
 					   TheCamera.GetLookDirection() == LOOKING_RIGHT){
 						if(dblExhaust)
@@ -1721,7 +1726,7 @@ CBike::PreRender(void)
 
 						if(TheCamera.GetLookDirection() == LOOKING_LEFT ||
 						   TheCamera.GetLookDirection() == LOOKING_RIGHT)
-							pos1 -= 0.2f*GetForward();
+							pos1 -= 0.2f*body.GetForward();
 
 						CParticle::AddParticle(PARTICLE_HEATHAZE, pos1, CVector(0.0f, 0.0f, 0.0f));
 					}
@@ -1736,7 +1741,7 @@ CBike::Render(void)
 {
 	CVehicleModelInfo *mi = (CVehicleModelInfo*)CModelInfo::GetModelInfo(GetModelIndex());
 
-	m_nSetPieceExtendedRangeTime = CTimer::GetTimeInMilliseconds() + 3000;
+	if(CTimer::GetRenderTicks()) m_nSetPieceExtendedRangeTime = CTimer::GetTimeInMilliseconds() + 3000;
 	mi->SetVehicleColour(m_currentColour1, m_currentColour2);
 	CEntity::Render();
 }
@@ -2897,10 +2902,10 @@ CBike::CalculateLeanMatrix(void)
 	CMatrix mat;
 	mat.SetRotateX(-0.05f*Abs(m_fLeanLRAngle));
 	mat.RotateY(m_fLeanLRAngle);
-	m_leanMatrix = GetMatrix();
-	m_leanMatrix = m_leanMatrix * mat;
+	CMatrix body = GetRenderMatrix();
+	m_leanMatrix = body * mat;
 	// place wheel back on ground
-	m_leanMatrix.GetPosition() += GetUp()*(1.0f-Cos(m_fLeanLRAngle))*GetColModel()->boundingBox.min.z;
+	m_leanMatrix.GetPosition() += body.GetUp()*(1.0f-Cos(m_fLeanLRAngle))*GetColModel()->boundingBox.min.z;
 	bLeanMatrixClean = true;
 }
 

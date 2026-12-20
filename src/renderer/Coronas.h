@@ -37,6 +37,24 @@ struct CRegisteredCorona
 	uint8 prevBlue[6];
 	bool hasValue[6];
 
+	void BeginStreakDraw(unsigned ticks)
+	{
+		// No projection exists for skipped draws. Hold the last sample there.
+		if(ticks){
+			for(unsigned j = ARRAY_SIZE(hasValue) - 1; j > 0; --j){
+				unsigned src = j > ticks ? j - ticks : 0;
+				prevX[j] = prevX[src];
+				prevY[j] = prevY[src];
+				prevRed[j] = prevRed[src];
+				prevGreen[j] = prevGreen[src];
+				prevBlue[j] = prevBlue[src];
+				hasValue[j] = hasValue[src];
+			}
+		}
+		// Refresh the head even when no simulation tick elapsed.
+		hasValue[0] = false;
+	}
+
 	void Update(void);
 };
 

@@ -502,7 +502,7 @@ CustomPipeShutdown(void)
 void
 CustomPipeRegister(void)
 {
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 	CustomPipeRegisterGL();
 #endif
 

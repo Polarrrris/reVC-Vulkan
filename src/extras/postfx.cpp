@@ -12,6 +12,7 @@
 #include "Camera.h"
 #include "MBlur.h"
 #include "postfx.h"
+#include "Timer.h"
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -28,7 +29,7 @@ static RwImVertexIndex Index[6] = { 0, 1, 2, 0, 2, 3 };
 void *colourfilterVC_PS;
 void *contrast_PS;
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 int32 u_blurcolor;
 int32 u_contrastAdd;
 int32 u_contrastMult;
@@ -39,7 +40,7 @@ rw::gl3::Shader *contrast;
 void
 CPostFX::InitOnce(void)
 {
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 	u_blurcolor = rw::gl3::registerUniform("u_blurcolor");
 	u_contrastAdd = rw::gl3::registerUniform("u_contrastAdd");
 	u_contrastMult = rw::gl3::registerUniform("u_contrastMult");
@@ -151,7 +152,7 @@ CPostFX::Open(RwCamera *cam)
 #include "shaders/obj/contrastPS.inc"
 	contrast_PS = rw::d3d::createPixelShader(contrastPS_cso);
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 	using namespace rw::gl3;
 
 	{
@@ -196,7 +197,7 @@ CPostFX::Close(void)
 		contrast_PS = nil;
 	}
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 	if(colourFilterVC){
 		colourFilterVC->destroy();
 		colourFilterVC = nil;
@@ -282,7 +283,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
 
 		rw::d3d::im2dOverridePS = contrast_PS;
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 		rw::gl3::im2dOverrideShader = contrast;
 		contrast->use();
 		glUniform3fv(contrast->uniformLocations[u_contrastMult], 1, mult);
@@ -299,7 +300,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
 		rw::d3d::d3ddevice->SetPixelShaderConstantF(10, blurcolors, 1);
 		rw::d3d::im2dOverridePS = colourfilterVC_PS;
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 		rw::gl3::im2dOverrideShader = colourFilterVC;
 		colourFilterVC->use();
 		glUniform4fv(colourFilterVC->uniformLocations[u_blurcolor], 1, blurcolors);
@@ -309,7 +310,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
 #ifdef RW_D3D9
 	rw::d3d::im2dOverridePS = nil;
 #endif
-#ifdef RW_OPENGL
+#if defined(RW_OPENGL) || defined(RW_VULKAN)
 	rw::gl3::im2dOverrideShader = nil;
 #endif
 }
@@ -397,7 +398,10 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 	assert(pBackBuffer);
 
 	if(type == MOTION_BLUR_LIGHT_SCENE){
-		SmoothColor(red, green, blue, blur);
+		unsigned samples = CTimer::GetRenderTicks();
+		if(!samples && !NumValues) samples = 1;
+		for(unsigned n = 0; n < samples; n++)
+			SmoothColor(red, green, blue, blur);
 		red = AvgRed;
 		green = AvgGreen;
 		blue = AvgBlue;
@@ -446,10 +450,13 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 
 	if(NeedFrontBuffer(type)){
-		RwRasterPushContext(pFrontBuffer);
-		RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
-		RwRasterPopContext();
-		bJustInitialised = false;
+		// Keep the temporal feedback buffer at game cadence, not display cadence.
+		if(bJustInitialised || CTimer::GetRenderTicks()){
+			RwRasterPushContext(pFrontBuffer);
+			RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
+			RwRasterPopContext();
+			bJustInitialised = false;
+		}
 	}else
 		bJustInitialised = true;
 

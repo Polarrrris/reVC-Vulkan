@@ -585,12 +585,17 @@ LoadSplash(const char *name)
 			splash.Delete();
 		if(txd)
 			CTxdStore::RemoveTxd(splashTxdId);
-		CTxdStore::LoadTxd(splashTxdId, filename);
-		CTxdStore::AddRef(splashTxdId);
-		CTxdStore::PushCurrentTxd();
-		CTxdStore::SetCurrentTxd(splashTxdId);
-		splash.SetTexture(name);
-		CTxdStore::PopCurrentTxd();
+		// LoadTxd tries forever if there is no such file (the PS2 version has no OUTRO.TXD)
+		int file = CFileMgr::OpenFile(filename, "rb");
+		if(file > 0){
+			CFileMgr::CloseFile(file);
+			CTxdStore::LoadTxd(splashTxdId, filename);
+			CTxdStore::AddRef(splashTxdId);
+			CTxdStore::PushCurrentTxd();
+			CTxdStore::SetCurrentTxd(splashTxdId);
+			splash.SetTexture(name);
+			CTxdStore::PopCurrentTxd();
+		}
 		CFileMgr::SetDir("");
 	}
 

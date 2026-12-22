@@ -38,10 +38,10 @@ index 8b2dda29fab0831863a26beac15eb3852e83e1b4..b07c355d955ac762b02ea0136e834698
 +endif()
 diff --git a/docs/fixed30.md b/docs/fixed30.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..e09189f44a086a7638593e5c9b9c23856531b08f
+index 0000000000000000000000000000000000000000..ce03e29e4e58f0e2d3ec1e0807784824a13e02d8
 --- /dev/null
 +++ b/docs/fixed30.md
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,78 @@
 +# Fixed 30 Hz gameplay experiment
 +
 +Keep the game worktree and the development librw worktree separate. The
@@ -71,8 +71,9 @@ index 0000000000000000000000000000000000000000..e09189f44a086a7638593e5c9b9c2385
 +
 +The first active frame seeds the camera with one game tick. Thereafter the
 +scheduler consumes monotonic elapsed time, with at most four steps per draw.
-+Long stalls discard backlog. A camera cut or a jump over 20 world units
-+collapses the snapshot pair. Interpolation introduces up to one simulation
++Long stalls discard backlog. A jump over 20 world
++units collapses the snapshot pair, and so does a camera switch with a visible
++jump or turn. Seamless mode changes, such as entering a car, keep interpolating. Interpolation introduces up to one simulation
 +step of additional camera latency. The temporary RW camera transform and
 +render delta are restored at scope exit. Pedestrians (including occupants),
 +vehicle roots, moving non-pickup objects and FOV use the same factor. Pool
@@ -83,6 +84,11 @@ index 0000000000000000000000000000000000000000..e09189f44a086a7638593e5c9b9c2385
 +Cuts, jumps over five units and non-rigid transforms break the pair.
 +Attached peds are excluded. `REVC_NO_PLAYER_INTERPOLATION=1` disables only the
 +player's interpolation. Reconfigure CMake to include `src/core/FixedWorld.cpp`.
++
++Garage doors, the lift bridge, cranes and script-moved objects are static
++entities (often dummies or buildings) that game code repositions directly.
++`TRACK_MOVED_ENTITY` registers them before each move, and `FixedWorld`
++interpolates them until one tick after the last move.
 +
 +In fixed mode, wheel contact, rotor updates, door swing (including the
 +bonnet and boot where applicable), and moving boat parts advance at tick
@@ -114,6 +120,30 @@ index 0000000000000000000000000000000000000000..e09189f44a086a7638593e5c9b9c2385
 +Compare walking, turns, aiming and driving from the same save, check mouse and
 +controller input, pause/resume, cutscenes, camera cuts, loading and frame pacing.
 +Watch for camera-to-player judder and HUD, light or trail changes at high FPS.
+diff --git a/src/control/Bridge.cpp b/src/control/Bridge.cpp
+index 1e63cf3047008e345fb8e9d5128eb536f59d0b33..1a5e7707217dce98e8c05f59a18d426026705665 100644
+--- a/src/control/Bridge.cpp
++++ b/src/control/Bridge.cpp
+@@ -7,0 +8 @@
++#include "FixedWorld.h"
+@@ -98,0 +100,3 @@ void CBridge::Update()
++		TRACK_MOVED_ENTITY(pLiftPart);
++		TRACK_MOVED_ENTITY(pLiftRoad);
++		TRACK_MOVED_ENTITY(pWeight);
+diff --git a/src/control/Garages.cpp b/src/control/Garages.cpp
+index b24c9122413abde40e847b96eb0135ff56050846..b192f45a3528de2f3c3f168d8845fd747e2f32c0 100644
+--- a/src/control/Garages.cpp
++++ b/src/control/Garages.cpp
+@@ -27,0 +28 @@
++#include "FixedWorld.h"
+@@ -1453,0 +1455,2 @@ void CGarage::UpdateDoorsHeight()
++	TRACK_MOVED_ENTITY(m_pDoor1);
++	TRACK_MOVED_ENTITY(m_pDoor2);
+@@ -1492,0 +1496 @@ void CGarage::UpdateCrusherAngle()
++	TRACK_MOVED_ENTITY(m_pDoor2);
+@@ -1500,0 +1505,2 @@ void CGarage::UpdateCrusherShake(float X, float Y)
++	TRACK_MOVED_ENTITY(m_pDoor1);
++	TRACK_MOVED_ENTITY(m_pDoor2);
 diff --git a/src/control/Pickups.cpp b/src/control/Pickups.cpp
 index f6b1a9b9404ae36abfc410ed2d895ad1f4503d9f..4302576febf8fddd0c1c45d2a4d46968c0e9bf20 100644
 --- a/src/control/Pickups.cpp
@@ -158,12 +188,22 @@ index f6b1a9b9404ae36abfc410ed2d895ad1f4503d9f..4302576febf8fddd0c1c45d2a4d46968
 @@ -1280 +1286 @@ CPickups::DoCollectableEffects(CEntity *entity)
 -	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetTimeInMilliseconds() & 0xFFF) * DEGTORAD(360.0f / 0x1000));
 +	entity->GetMatrix().SetRotateZOnly((float)(CTimer::GetRenderTimeInMilliseconds() & 0xFFF) * DEGTORAD(360.0f / 0x1000));
+diff --git a/src/control/Script4.cpp b/src/control/Script4.cpp
+index 16a4ddae7bde56b8a840dc27307379713d673a82..1b234c64527ba5ff4ed15e4fa4e7d3db5d8a5c6f 100644
+--- a/src/control/Script4.cpp
++++ b/src/control/Script4.cpp
+@@ -42,0 +43 @@
++#include "FixedWorld.h"
+@@ -529,0 +531 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
++		TRACK_MOVED_ENTITY(pObject);
+@@ -592,0 +595 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
++		TRACK_MOVED_ENTITY(pObject);
 diff --git a/src/core/Fixed30.h b/src/core/Fixed30.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a481f3c5e87ffe6dbe9c73f33797ae824b8fdfce
+index 0000000000000000000000000000000000000000..d82374f9d209430342cb4020f940d7a21f6fb946
 --- /dev/null
 +++ b/src/core/Fixed30.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +#pragma once
 +
 +#include "Timer.h"
@@ -237,8 +277,11 @@ index 0000000000000000000000000000000000000000..a481f3c5e87ffe6dbe9c73f33797ae82
 +	{
 +		previous = current;
 +		current = *RwFrameGetMatrix(next);
-+		bool cut = stale || !continuous || camera != next || cameraCut ||
-+		           rw::length(rw::sub(current.pos, previous.pos)) > 20.0f;
++		float moved = rw::length(rw::sub(current.pos, previous.pos));
++		// The game also flags seamless mode changes, such as entering a car.
++		// Only a visible jump is a cut: anything else would freeze the scene for a tick.
++		bool cut = stale || !continuous || camera != next || moved > 20.0f ||
++		           (cameraCut && (moved > 1.0f || rw::dot(current.at, previous.at) < 0.97f));
 +		stale = false;
 +		if(cut) previous = current;
 +		previousFov = currentFov;
@@ -474,10 +517,10 @@ index 0000000000000000000000000000000000000000..239fe19bbaac607f74df81c2763f9ebf
 +};
 diff --git a/src/core/FixedWorld.cpp b/src/core/FixedWorld.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd766dfd8d39
+index 0000000000000000000000000000000000000000..959d9a18f95b627a92a8949a943fe8d162fe6396
 --- /dev/null
 +++ b/src/core/FixedWorld.cpp
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,386 @@
 +#include "common.h"
 +#ifdef REVC_FIXED30
 +#include "Pools.h"
@@ -521,6 +564,14 @@ index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd76
 +};
 +ObjectEffect effects[NUMOBJECTS];
 +int touched[NUMOBJECTS], numTouched;
++// Static entities never enter the moving object path, but garages, scripts,
++// the lift bridge and cranes still move them once per tick.
++struct MovedEntity {
++	int type, handle;	// type 0 marks a free entry
++	int ticks;	// captures left without another move
++	FixedRigidPose pose;
++};
++MovedEntity movedEntities[96];
 +CStoredShadow tickShadows[MAX_STOREDSHADOWS];
 +int16 numTickShadows;
 +
@@ -611,6 +662,30 @@ index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd76
 +	return {rwObjectGetParent(obj->m_rwObject), nil, CPools::GetObjectRef(obj), obj->GetModelIndex(), -1};
 +}
 +
++int entityHandle(CEntity *e)
++{
++	if(e->IsObject()) return CPools::GetObjectRef(static_cast<CObject*>(e));
++	if(e->IsBuilding()) return CPools::GetBuildingPool()->GetIndex(static_cast<CBuilding*>(e));
++	if(e->IsDummy()) return CPools::GetDummyPool()->GetIndex(static_cast<CDummy*>(e));
++	return -1;
++}
++
++// Streaming and dummy conversion can free the entity at any time: resolve its handle.
++FixedTarget target(const MovedEntity &m)
++{
++	CEntity *e = nil;
++	if(m.type == ENTITY_TYPE_OBJECT && CPools::GetObjectPool()){
++		CObject *obj = CPools::GetObject(m.handle);
++		// Moving objects and pickups have their own path.
++		if(obj && obj->GetIsStatic() && !obj->bIsPickup) e = obj;
++	}else if(m.type == ENTITY_TYPE_BUILDING && CPools::GetBuildingPool())
++		e = CPools::GetBuildingPool()->GetAt(m.handle);
++	else if(m.type == ENTITY_TYPE_DUMMY && CPools::GetDummyPool())
++		e = CPools::GetDummyPool()->GetAt(m.handle);
++	if(!e || !e->m_rwObject) return {};
++	return {rwObjectGetParent(e->m_rwObject), nil, m.handle, e->GetModelIndex(), -2 - m.type};
++}
++
 +template<class T>
 +FixedWheels readWheels(T *v)
 +{
@@ -695,7 +770,34 @@ index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd76
 +		if(restore) objects[i].restore(live);
 +		else objects[i].apply(live, alpha);
 +	}
++	for(auto &m : movedEntities){
++		if(!m.type) continue;
++		if(restore) m.pose.restore(target(m));
++		else m.pose.apply(target(m), alpha);
++	}
 +}
++}
++
++void FixedWorld::track(CEntity *entity)
++{
++	if(!entity || !entity->m_rwObject) return;
++	int type = entity->GetType(), handle = entityHandle(entity);
++	if(handle < 0) return;
++	MovedEntity *slot = nil;
++	for(auto &m : movedEntities){
++		if(m.type == type && m.handle == handle){
++			m.ticks = 2;
++			return;
++		}
++		if(!slot && (!m.type || !target(m).root)) slot = &m;
++	}
++	if(!slot) return;
++	slot->type = type;
++	slot->handle = handle;
++	slot->ticks = 2;
++	slot->pose.reset();
++	// The pose before the first step, so that the movement also starts smoothly.
++	slot->pose.capture(target(*slot), true);
 +}
 +
 +// Save only objects touched by draw-time effects, including on stalled frames.
@@ -767,6 +869,13 @@ index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd76
 +	for(int i = 0; op && i < op->GetSize() && i < NUMOBJECTS; i++)
 +		objects[i].capture(target(op->GetSlot(i)), cut);
 +
++	for(auto &m : movedEntities){
++		if(!m.type) continue;
++		// One capture after the last move settles both poses at the end position.
++		if(--m.ticks < 0 || !target(m).root) m.type = 0;
++		else m.pose.capture(target(m), cut);
++	}
++
 +	// Preserve only simulation submissions. PreRender rebuilds the rest per draw.
 +	numTickShadows = CShadows::ShadowsStoredToBeRendered;
 +	for(int i = 0; i < numTickShadows; i++) tickShadows[i] = CShadows::asShadowsStored[i];
@@ -800,12 +909,13 @@ index 0000000000000000000000000000000000000000..76d7b931c15ec4d02f13f9d14ccebd76
 +#endif
 diff --git a/src/core/FixedWorld.h b/src/core/FixedWorld.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ccd4c7163a224176fe89bd1d0a89b87cd7b1a38
+index 0000000000000000000000000000000000000000..0714a3c6c807258febeec0589b68d94c61ed8914
 --- /dev/null
 +++ b/src/core/FixedWorld.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,26 @@
 +#pragma once
 +
++class CEntity;
 +#ifdef REVC_FIXED30
 +class CObject;
 +class FixedWorld
@@ -813,6 +923,8 @@ index 0000000000000000000000000000000000000000..7ccd4c7163a224176fe89bd1d0a89b87
 +public:
 +	static void capture(bool cut);
 +	static void saveEffect(CObject *obj);
++	// Call before moving a static entity (doors, bridge, cranes) in a game tick.
++	static void track(CEntity *entity);
 +	class Scope
 +	{
 +		bool active;
@@ -823,6 +935,9 @@ index 0000000000000000000000000000000000000000..7ccd4c7163a224176fe89bd1d0a89b87
 +		Scope &operator=(const Scope &) = delete;
 +	};
 +};
++#define TRACK_MOVED_ENTITY(e) FixedWorld::track(e)
++#else
++#define TRACK_MOVED_ENTITY(e)
 +#endif
 diff --git a/src/core/Timer.cpp b/src/core/Timer.cpp
 index 77f26a8bb24e59ff1ef95e45a47f317b467a81ad..39c6bf9a3b8eb2058890492b8a24c0f3a81c897e 100644
@@ -2235,6 +2350,16 @@ index 5d866c4811b3a8bd337911933a46d674b7c530bf..c7265a5ccaa781684ae05fd7934949c7
 +++ b/src/vehicles/Boat.h
 @@ -65,0 +66 @@ public:
 +	void AdvanceMovingParts(float &steeringUpDown);
+diff --git a/src/vehicles/Cranes.cpp b/src/vehicles/Cranes.cpp
+index 934ccb08c1e07961259876887c648997e8811aa3..c722c594ad6b81402ec3a1401fea24b4096a0124 100644
+--- a/src/vehicles/Cranes.cpp
++++ b/src/vehicles/Cranes.cpp
+@@ -14,0 +15 @@
++#include "FixedWorld.h"
+@@ -374,0 +376 @@ void CCrane::Update(void)
++	TRACK_MOVED_ENTITY(m_pCraneEntity);
+@@ -587,0 +590 @@ void CCrane::SetHookMatrix()
++	TRACK_MOVED_ENTITY(m_pHook);
 diff --git a/src/vehicles/Heli.cpp b/src/vehicles/Heli.cpp
 index f51c84813599112dc87b9169d398cdc76c34e8ce..8672a15f7967ea4819656206ee735202ebb2c96b 100644
 --- a/src/vehicles/Heli.cpp
@@ -2384,10 +2509,10 @@ index f83e1bb0e5f8d26674326e7c603009fc1b4fd8a5..cf43ce6daae61f5ed3bf42c154a47ca1
 +	static CVector GetRenderEye(void);
 diff --git a/tests/fixed30.cpp b/tests/fixed30.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..acace731d153be680794be895e0afc27a0f83fe6
+index 0000000000000000000000000000000000000000..d2f3f374ed32013f4e2146c73841f4d6ddb49c98
 --- /dev/null
 +++ b/tests/fixed30.cpp
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,287 @@
 +#include "common.h"
 +#include "rphanim.h"
 +#include "PedIK.h"
@@ -2537,6 +2662,25 @@ index 0000000000000000000000000000000000000000..acace731d153be680794be895e0afc27
 +		CDraw::SetFOV(60.0f);
 +		CPointLights::NumLights = 2;
 +		history.capture(player, game.capture(&camera, false));
++		{
++			// The camera flag only cuts together with a visible jump or turn.
++			FixedGameplay g;
++			RwMatrix start = camera.matrix;
++			rw::int64 now = 1;
++			auto shot = [&](float dx, float yaw, bool flag){
++				g.begin(now += 33333334, &camera);
++				rw::V3d pos = camera.matrix.pos;
++				rw::Matrix::makeRotation(&camera.matrix, rw::Quat::rotation(yaw, rw::makeV3d(0, 1, 0)));
++				camera.matrix.pos = pos;
++				camera.matrix.pos.x += dx;
++				return g.capture(&camera, flag);
++			};
++			shot(0, 0, false);
++			CHECK(!shot(0.2f, 0, true) && !shot(5.0f, 0, false));
++			CHECK(shot(5.0f, 0, true) && shot(25.0f, 0, false));
++			CHECK(!shot(0, 0.1f, true) && !shot(0, 1.0f, false) && shot(0, 2.0f, true));
++			camera.matrix = start;
++		}
 +		float rotor = 0.0f;
 +		uint32 flicker = 0;
 +		const uint32 startMs = CTimer::GetTimeInMilliseconds();
@@ -2561,7 +2705,9 @@ index 0000000000000000000000000000000000000000..acace731d153be680794be895e0afc27
 +				data.bone.t.x = float(tick);
 +				data.bone.q = rw::Quat::rotation(float(tick) * 0.04f, rw::makeV3d(0, 0, 1));
 +				CDraw::SetFOV(60.0f + tick);
++				// A seamless camera mode change must not freeze the scene.
 +				bool cut = game.capture(&camera, tick == 12);
++				if(tick == 12) CHECK(!cut);
 +				// The seat callbacks run at ticks 6 and 21. Only the preceding
 +				// snapshots know that entry or exit is in progress.
 +				player.parent = tick >= 6 && tick < 21 ? 100 : -1;
@@ -2596,7 +2742,6 @@ index 0000000000000000000000000000000000000000..acace731d153be680794be895e0afc27
 +				CHECK(Abs(x - data.bone.t.x) < 1.0e-5f);
 +				CHECK(Abs(data.bone.q.z - sinf(x * 0.02f)) < 1.0e-5f);
 +				CHECK(x >= float(tick) - 1 && x <= float(tick));
-+				if(tick == 12) CHECK(x == 12);
 +				if(x > float(tick)-1 && x < float(tick)) ++intermediate;
 +				CHECK(hinge.restore(doorTarget) == doorApplied);
 +				CHECK(history.restore(player) == applied);

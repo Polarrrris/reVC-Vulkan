@@ -20,7 +20,7 @@ done
 patch_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 patch=$patch_dir/revc-vulkan.patch
 base=b9f0b23466ab4db76615cc2c761df9013a838184
-expected_tree=a15da4fd21a6a77607e0650b52b6af6e3edaa42c
+expected_tree=5f769deaf67f164297a5e6975a2b63c597cad942
 librw=e9e7fa7ee06da13fbf17f7149ca045677a7e213a
 [[ -r $patch ]] || { echo "Missing patch: $patch" >&2; exit 1; }
 mkdir -- "$1"

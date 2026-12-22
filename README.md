@@ -42,7 +42,7 @@ Interpolation adds up to one simulation tick of visual latency. The headless tes
 | --- | --- |
 | [nosro1/re3, `miami-sdl2`](https://github.com/nosro1/re3/tree/b9f0b23466ab4db76615cc2c761df9013a838184) | `b9f0b23466ab4db76615cc2c761df9013a838184` |
 | [Polarrrris/librw-vulkan, `vulkan`](https://github.com/Polarrrris/librw-vulkan/tree/e9e7fa7ee06da13fbf17f7149ca045677a7e213a) | `e9e7fa7ee06da13fbf17f7149ca045677a7e213a` |
-| Expected patched Git tree, including the librw gitlink | `a15da4fd21a6a77607e0650b52b6af6e3edaa42c` |
+| Expected patched Git tree, including the librw gitlink | `5f769deaf67f164297a5e6975a2b63c597cad942` |
 
 The patch contains no unchanged source context. To inspect it manually, use a fresh checkout at the exact base commit, then run `git apply --index --unidiff-zero --whitespace=error-all /absolute/path/to/revc-vulkan.patch`. Verify `git write-tree` against the value above. Do not apply this patch on top of the PortMaster patch or a different upstream revision.
 

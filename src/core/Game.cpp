@@ -253,6 +253,9 @@ CGame::InitialiseRenderWare(void)
 	rw::MatFX::envMapUseMatColor = false;
 	rw::MatFX::envMapFlipU = false;
 #endif
+#ifdef RW_VULKAN
+	CDraw::InitPS2Options();
+#endif
 	rw::RGBA envcol = { 64, 64, 64, 255 };
 	rw::MatFX::envMapColor = envcol;
 #else

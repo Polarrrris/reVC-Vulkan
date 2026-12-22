@@ -36,6 +36,13 @@
 	#define SCALE_AND_CENTER_X_FIX(a) (a)
 #endif
 
+// The PS2 version (0x2d8a10) counts these from the bottom of 448 lines
+#define HUD_FROM_BOTTOM(a) SCREEN_SCALE_FROM_BOTTOM(CDraw::PS2Hud() ? (a)*480.0f/448.0f : (a))
+// and has the weapon icon at 540,23.25 - 605,83.07
+#define WEAPON_ICON_RECT (CDraw::PS2Hud() ? \
+	CRect(SCREEN_SCALE_FROM_RIGHT(100.0f), SCREEN_SCALE_Y(24.91f), SCREEN_SCALE_FROM_RIGHT(35.0f), SCREEN_SCALE_Y(89.0f)) : \
+	CRect(SCREEN_SCALE_FROM_RIGHT(99.0f), SCREEN_SCALE_Y(27.0f), SCREEN_SCALE_FROM_RIGHT(35.0f), SCREEN_SCALE_Y(91.0f)))
+
 #ifdef FIX_BUGS
 #define FRAMECOUNTER CTimer::GetLogicalFrameCounter()
 #else
@@ -485,7 +492,7 @@ void CHud::Draw()
 					RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
 					if (FrontEndMenuManager.m_PrefsShowHud)
 						Sprites[WeaponType].Draw(
-							CRect(SCREEN_SCALE_FROM_RIGHT(99.0f), SCREEN_SCALE_Y(27.0f), SCREEN_SCALE_FROM_RIGHT(35.0f), SCREEN_SCALE_Y(91.0f)),
+							WEAPON_ICON_RECT,
 							CRGBA(255, 255, 255, alpha),
 							0.015f, 0.015f,
 							1.0f, 0.0f,
@@ -510,7 +517,7 @@ void CHud::Draw()
 							static CSprite2d sprite;
 							sprite.m_pTexture = weaponIcon;
 							sprite.Draw(
-								CRect(SCREEN_SCALE_FROM_RIGHT(99.0f), SCREEN_SCALE_Y(27.0f), SCREEN_SCALE_FROM_RIGHT(35.0f), SCREEN_SCALE_Y(91.0f)),
+								WEAPON_ICON_RECT,
 								CRGBA(255, 255, 255, alpha),
 								0.015f, 0.015f,
 								1.0f, 0.0f,
@@ -793,7 +800,7 @@ void CHud::Draw()
 					else
 						CFont::SetScale(SCREEN_SCALE_X(1.7f), SCREEN_SCALE_Y(1.8f));
 
-					CFont::SetSlantRefPoint(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(128.0f));
+					CFont::SetSlantRefPoint(SCREEN_SCALE_FROM_RIGHT(32.0f), HUD_FROM_BOTTOM(128.0f));
 					CFont::SetSlant(0.15f);
 
 					CFont::SetRightJustifyOn();
@@ -805,7 +812,7 @@ void CHud::Draw()
 					CFont::SetColor(CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, fZoneAlpha));
 
 					if (!CTheScripts::bPlayerIsInTheStatium)
-						CFont::PrintStringFromBottom(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(128.0f), m_ZoneToPrint);
+						CFont::PrintStringFromBottom(SCREEN_SCALE_FROM_RIGHT(32.0f), HUD_FROM_BOTTOM(128.0f), m_ZoneToPrint);
 
 					CFont::SetSlant(0.f);
 				} else {
@@ -893,7 +900,7 @@ void CHud::Draw()
 					else
 						CFont::SetScale(SCREEN_SCALE_X(1.7f * 0.85f), SCREEN_SCALE_Y(1.8f));
 
-					CFont::SetSlantRefPoint(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(105.0f));
+					CFont::SetSlantRefPoint(SCREEN_SCALE_FROM_RIGHT(32.0f), HUD_FROM_BOTTOM(105.0f));
 					CFont::SetSlant(0.15f);
 
 					CFont::SetRightJustifyOn();
@@ -904,7 +911,7 @@ void CHud::Draw()
 					CFont::SetColor(CRGBA(VEHICLE_COLOR.r, VEHICLE_COLOR.g, VEHICLE_COLOR.b, fVehicleAlpha));
 					CFont::SetDropColor(CRGBA(0, 0, 0, fVehicleAlpha));
 
-					CFont::PrintStringFromBottom(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(105.0f), m_pVehicleNameToPrint);
+					CFont::PrintStringFromBottom(SCREEN_SCALE_FROM_RIGHT(32.0f), HUD_FROM_BOTTOM(105.0f), m_pVehicleNameToPrint);
 
 					CFont::SetSlant(0.f);
 				}
@@ -1070,6 +1077,9 @@ void CHud::Draw()
 				rect.Translate(SCREEN_SCALE_X_FIX(RADAR_LEFT), SCREEN_SCALE_FROM_BOTTOM(RADAR_BOTTOM + RADAR_HEIGHT));
 
 #ifdef FIX_BUGS
+				if(CDraw::PS2Hud())
+					rect.Grow(SCREEN_SCALE_X(4.0f), SCREEN_SCALE_X(4.0f), SCREEN_SCALE_Y(4.0f), SCREEN_SCALE_Y(4.0f));
+				else
 				rect.Grow(SCREEN_SCALE_X(6.0f), SCREEN_SCALE_X(6.0f), SCREEN_SCALE_Y(6.0f), SCREEN_SCALE_Y(6.0f));
 #else
 				rect.Grow(6.0f);
@@ -1196,8 +1206,8 @@ void CHud::Draw()
 				
 				if (FrontEndMenuManager.m_PrefsShowSubtitles || !CCutsceneMgr::IsRunning()) {
 					CFont::SetCentreSize(SCREEN_WIDTH - SCREEN_SCALE_X(60.0f));
-					CFont::SetScale(SCREEN_SCALE_X(0.58f), SCREEN_SCALE_Y(1.2f));
-					CFont::PrintString(SCREEN_WIDTH / 2.f, SCREEN_SCALE_FROM_BOTTOM(80.0f), m_Message);
+					CFont::SetScale(SCREEN_SCALE_X(0.58f), SCREEN_SCALE_Y(CDraw::PS2Hud() ? 1.2f*480.0f/448.0f : 1.2f));
+					CFont::PrintString(SCREEN_WIDTH / 2.f, HUD_FROM_BOTTOM(80.0f), m_Message);
 				}
 			} else {
 				if (onceItWasWidescreen)
@@ -1207,13 +1217,13 @@ void CHud::Draw()
 				CFont::DrawFonts();
 				CFont::SetDropShadowPosition(2);
 				CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-				CFont::SetScale(SCREEN_SCALE_X(0.58f), SCREEN_SCALE_Y(1.22f));
+				CFont::SetScale(SCREEN_SCALE_X(0.58f), SCREEN_SCALE_Y(CDraw::PS2Hud() ? 1.22f*480.0f/448.0f : 1.22f));
 
 				float radarBulge = SCREEN_SCALE_X(140.0f) + SCREEN_SCALE_X(8.0f);
 				float rectWidth = SCREEN_WIDTH - SCREEN_SCALE_X(20.0f) - SCREEN_SCALE_X(8.0f) - radarBulge;
 				CFont::SetCentreSize(rectWidth);
 
-				CFont::PrintString(rectWidth / 2.0f + radarBulge, SCREEN_SCALE_FROM_BOTTOM(105.f + 2.0f), m_Message);
+				CFont::PrintString(rectWidth / 2.0f + radarBulge, HUD_FROM_BOTTOM(105.f + 2.0f), m_Message);
 			}
 			CFont::SetDropShadowPosition(0);
 		}

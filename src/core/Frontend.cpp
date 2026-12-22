@@ -2300,6 +2300,20 @@ CMenuManager::DrawFrontEnd()
 	DrawBackground(false);
 }
 
+// The PS2 version's texture is a 128x128 tile, drawn as 150x128 all over its 640x448 screen
+static void
+DrawBackgroundSprite(CSprite2d &sprite, const CRGBA &color)
+{
+	if(sprite.m_pTexture == nil || RwRasterGetWidth(RwTextureGetRaster(sprite.m_pTexture)) > 128){
+		sprite.Draw(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), color);
+		return;
+	}
+	for(int x = 0; x < 640; x += 150)
+		for(int y = 0; y < 448; y += 128)
+			sprite.Draw(CRect(x*SCREEN_WIDTH/640.0f, y*SCREEN_HEIGHT/448.0f,
+				(x+150)*SCREEN_WIDTH/640.0f, (y+128)*SCREEN_HEIGHT/448.0f), color);
+}
+
 void
 CMenuManager::DrawBackground(bool transitionCall)
 {
@@ -2318,7 +2332,7 @@ CMenuManager::DrawBackground(bool transitionCall)
 
 			menuBg.Translate(m_nMenuFadeAlpha);
 			SetFrontEndRenderStates();
-			m_aFrontEndSprites[MENUSPRITE_BACKGROUND].Draw(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), CRGBA(255, 255, 255, FadeIn(255)));
+			DrawBackgroundSprite(m_aFrontEndSprites[MENUSPRITE_BACKGROUND], CRGBA(255, 255, 255, FadeIn(255)));
 			if (m_nCurrScreen == MENUPAGE_MAP)
 				PrintMap();
 
@@ -2340,7 +2354,7 @@ CMenuManager::DrawBackground(bool transitionCall)
 		} else {
 			m_nMenuFadeAlpha = 255;
 			m_firstStartCounter = 255;
-			m_aFrontEndSprites[MENUSPRITE_BACKGROUND].Draw(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), CRGBA(255, 255, 255, FadeIn(255)));
+			DrawBackgroundSprite(m_aFrontEndSprites[MENUSPRITE_BACKGROUND], CRGBA(255, 255, 255, FadeIn(255)));
 			if (m_nCurrScreen == MENUPAGE_MAP)
 				PrintMap();
 

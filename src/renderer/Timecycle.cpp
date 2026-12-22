@@ -4,6 +4,7 @@
 #include "Clock.h"
 #include "Weather.h"
 #include "Camera.h"
+#include "Draw.h"
 #include "Shadows.h"
 #include "ZoneCull.h"
 #include "CutsceneMgr.h"
@@ -490,6 +491,12 @@ CTimeCycle::Update(void)
 #undef INTERPscl
 	}
 
+	// The PS2's float unit rounds towards zero, so between two hours of 56 it gets 55.99 and passes on 55
+	if(CDraw::PS2Mode()){
+		m_fCurrentBlurRed = Max(m_fCurrentBlurRed-0.01f, 0.0f);
+		m_fCurrentBlurGreen = Max(m_fCurrentBlurGreen-0.01f, 0.0f);
+		m_fCurrentBlurBlue = Max(m_fCurrentBlurBlue-0.01f, 0.0f);
+	}
 	if(TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE)
 		TheCamera.SetMotionBlur(m_fCurrentBlurRed, m_fCurrentBlurGreen, m_fCurrentBlurBlue, 5, MOTION_BLUR_LIGHT_SCENE);
 

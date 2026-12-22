@@ -159,7 +159,8 @@ struct sRadarTraceSave
 
 // Values for screen space
 #define RADAR_LEFT (40.0f)
-#define RADAR_BOTTOM (40.0f)
+// The PS2 version counts from the bottom of 448 lines (0x296b48: centre 87,370, size 94x76)
+#define RADAR_BOTTOM (CDraw::PS2Hud() ? 40.0f*480.0f/448.0f : 40.0f)
 
 #ifdef FIX_RADAR
 /*
@@ -167,8 +168,8 @@ struct sRadarTraceSave
 		#define RADAR_WIDTH (82.0f)
 		#define RADAR_HEIGHT (82.0f)
 */
-#define RADAR_WIDTH ((CDraw::ms_bFixRadar)  ? (82.0f) : (94.0f))	
-#define RADAR_HEIGHT ((CDraw::ms_bFixRadar) ? (82.0f) : (76.0f))
+#define RADAR_WIDTH (CDraw::FixRadar() ? (82.0f) : (94.0f))
+#define RADAR_HEIGHT (CDraw::FixRadar() ? (82.0f) : CDraw::PS2Hud() ? 76.0f*480.0f/448.0f : (76.0f))
 #else
 /*
 	broken since forever, someone tried to fix size for 640x512(PAL)

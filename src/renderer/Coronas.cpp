@@ -369,14 +369,16 @@ CCoronas::Render(void)
 					default: assert(0);
 					}
 
+					// pixels of the PS2's 448 lines
+					float flareScale = CDraw::PS2Sprites() ? 4.0f*screenh/448.0f : 4.0f;
 					for(; flare->texture; flare++){
 						RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCoronaTexture[flare->texture + 4]));
 						CSprite::RenderOneXLUSprite(
 							(spriteCoors.x - (screenw/2)) * flare->position + (screenw/2),
 							(spriteCoors.y - (screenh/2)) * flare->position + (screenh/2),
 							spriteCoors.z,
-							4.0f*flare->size * spritew/spriteh,
-							4.0f*flare->size,
+							flareScale*flare->size * spritew/spriteh,
+							flareScale*flare->size,
 							(flare->red * aCoronas[i].red)>>8,
 							(flare->green * aCoronas[i].green)>>8,
 							(flare->blue * aCoronas[i].blue)>>8,

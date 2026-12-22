@@ -3,6 +3,7 @@
 long _dwOperatingSystemVersion;
 #include <sys/sysinfo.h>
 #include <errno.h>
+#include <chrono>
 #include <locale.h>
 #include <signal.h>
 #include <stddef.h>
@@ -32,6 +33,7 @@ long _dwOperatingSystemVersion;
 #include "Sprite2d.h"
 #include "AnimViewer.h"
 #include "Font.h"
+#include "Draw.h"
 #include "MemoryMgr.h"
 
 #define MAX_SUBSYSTEMS		(16)
@@ -1216,6 +1218,32 @@ _InputTranslateShiftKeyUpDown(RsKeyCodes *rs) {
 	RsKeyboardEventHandler(rshiftStatus ? rsKEYDOWN : rsKEYUP, &(*rs = rsRSHIFT));
 }
 
+// Frame limiter with a clock of its own, so that a late frame doesn't delay all that follow
+static bool
+TimeForNextFrame(void)
+{
+	using namespace std::chrono;
+	static steady_clock::time_point next;
+	int rate = FrontEndMenuManager.m_PrefsFrameLimiter ? RsGlobal.maxFPS : 0;
+#ifdef RW_VULKAN
+	if(!FrontEndMenuManager.m_PrefsFrameLimiter)
+		rate = CDraw::ms_nFrameRateCap;
+#endif
+	if(rate <= 0)
+		return true;
+	steady_clock::duration period = nanoseconds(1000000000LL/rate);
+	steady_clock::time_point now = steady_clock::now();
+	if(next > now + period)	// the rate was changed
+		next = now;
+	if(now < next){
+		if(next - now > milliseconds(2))
+			SDL_Delay(1);
+		return false;
+	}
+	next = now - next > period ? now + period : next + period;
+	return true;
+}
+
 void
 cursorCB(double xpos, double ypos) {
 	if (!FrontEndMenuManager.m_bMenuActive)
@@ -1224,6 +1252,13 @@ cursorCB(double xpos, double ypos) {
 	int w, h;
 	SDL_GetWindowSize(PSGLOBAL(window), &w, &h);
 	if(w <= 0 || h <= 0) return;
+#ifdef RW_VULKAN
+	if(CDraw::PS2Letterbox()){
+		double vw = Min((double)w, h*4.0/3.0), vh = Min((double)h, w*3.0/4.0);
+		xpos = Clamp((xpos - (w-vw)/2.0) * w/vw, 0.0, (double)w);
+		ypos = Clamp((ypos - (h-vh)/2.0) * h/vh, 0.0, (double)h);
+	}
+#endif
 	FrontEndMenuManager.m_nMouseTempPosX = xpos * RsGlobal.width / w;
 	FrontEndMenuManager.m_nMouseTempPosY = ypos * RsGlobal.height / h;
 }
@@ -1662,10 +1697,9 @@ main(int argc, char *argv[])
 
 					case GS_PLAYING_GAME:
 					{
-						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
 						if ( RwInitialised )
 						{
-							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
+							if (TimeForNextFrame())
 								RsEventHandler(rsIDLE, (void *)TRUE);
 						}
 						break;

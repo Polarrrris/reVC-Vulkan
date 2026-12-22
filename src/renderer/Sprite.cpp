@@ -38,7 +38,8 @@ CSprite::CalcScreenCoors(const RwV3d &in, RwV3d *out, float *outw, float *outh, 
 	float fovScale = fov / CDraw::GetFOV();
 
 #ifdef FIX_SPRITES
-	*outw = CDraw::ms_bFixSprites ? (fovScale * recip * SCREEN_HEIGHT) : (fovScale * SCREEN_SCALE_AR(recip) * SCREEN_WIDTH);
+	// the PS2 version (0x13d3a0) has 640 and 448 here, not corrected for the aspect ratio
+	*outw = CDraw::ms_bFixSprites && !CDraw::PS2Sprites() ? (fovScale * recip * SCREEN_HEIGHT) : (fovScale * SCREEN_SCALE_AR(recip) * SCREEN_WIDTH);
 #else
 	*outw = fovScale * SCREEN_SCALE_AR(recip) * SCREEN_WIDTH;
 #endif

@@ -30,6 +30,7 @@
 #include "IniFile.h"
 #include "CarCtrl.h"
 #include "Population.h"
+#include "Draw.h"
 
 // Menu screens array is at the bottom of the file.
 
@@ -127,6 +128,9 @@ void RestoreDefGraphics(int8 action) {
 	#endif
 	#ifdef GRAPHICS_MENU_OPTIONS // otherwise Frontend will handle those
 		FrontEndMenuManager.m_PrefsFrameLimiter = true;
+		#ifdef RW_VULKAN
+			CDraw::ms_nFrameRateCap = 0;
+		#endif
 		FrontEndMenuManager.m_PrefsVsyncDisp = true;
 		#ifdef LEGACY_MENU_OPTIONS
 			FrontEndMenuManager.m_PrefsVsync = true;
@@ -137,6 +141,134 @@ void RestoreDefGraphics(int8 action) {
 		FrontEndMenuManager.SaveSettings();
 	#endif
 }
+
+#ifdef RW_VULKAN
+// Frame rate: 30 is the game's own limiter, anything else draws between the game's 30 steps
+static const int8 frameRates[] = { 30, 40, 60, 90, 120, 0 };
+
+static int8 GetFrameRate(void) {
+	return FrontEndMenuManager.m_PrefsFrameLimiter ? 30 : CDraw::ms_nFrameRateCap;
+}
+
+wchar* FrameRateDraw(bool *disabled, bool userHovering) {
+	static wchar unicodeTemp[8];
+	if (GetFrameRate() == 0)
+		return TheText.Get("PS2_FPM");
+	sprintf(gString, "%d", GetFrameRate());
+	AsciiToUnicode(gString, unicodeTemp);
+	return unicodeTemp;
+}
+
+void FrameRateButtonPress(int8 action) {
+	if (action != FEOPTION_ACTION_SELECT && action != FEOPTION_ACTION_LEFT && action != FEOPTION_ACTION_RIGHT)
+		return;
+	int n = ARRAY_SIZE(frameRates), i = 0;
+	while (i < n-1 && frameRates[i] != GetFrameRate())
+		i++;
+	i = (i + (action == FEOPTION_ACTION_LEFT ? n-1 : 1)) % n;
+	FrontEndMenuManager.m_PrefsFrameLimiter = frameRates[i] == 30;
+	CDraw::ms_nFrameRateCap = frameRates[i] == 30 ? 0 : frameRates[i];
+	FrontEndMenuManager.SaveSettings();
+}
+
+// Options that only do something while PS2 graphics are on, dark otherwise
+enum { PS2OPT_RESOLUTION, PS2OPT_SHAPE, PS2OPT_SOFTENING, PS2OPT_SCALING, PS2OPT_DITHER, PS2OPT_ALPHATEST, PS2OPT_HUD, PS2OPT_SHARPHUD, PS2OPT_SPRITES };
+static const struct {
+	int8 *value;
+	const char *texts[3];
+	int8 numTexts;
+} ps2Options[] = {
+	{ &CDraw::ms_nPS2Resolution, { "PS2_R0", "PS2_R1", "PS2_R2" }, 3 },
+	{ &CDraw::ms_nPS2Shape, { "PS2_S0", "PS2_S1" }, 2 },
+	{ &CDraw::ms_nPS2Flicker, { "FEM_OFF", "FEM_ON" }, 2 },
+	{ &CDraw::ms_nPS2Scaling, { "PS2_C0", "PS2_C1" }, 2 },
+	{ &CDraw::ms_nPS2Dither, { "FEM_OFF", "FEM_ON" }, 2 },
+	{ &CDraw::ms_nPS2AlphaTest, { "FEM_OFF", "FEM_ON" }, 2 },
+	{ &CDraw::ms_nPS2Hud, { "FEM_OFF", "FEM_ON" }, 2 },
+	{ &CDraw::ms_nPS2SharpHud, { "FEM_OFF", "FEM_ON" }, 2 },
+	{ &CDraw::ms_nPS2Sprites, { "FEM_OFF", "FEM_ON" }, 2 },
+};
+
+template<int N> wchar* PS2OptionDraw(bool *disabled, bool userHovering) {
+	*disabled = !CDraw::ms_nPS2Graphics;
+	return TheText.Get(ps2Options[N].texts[Clamp(*ps2Options[N].value, 0, ps2Options[N].numTexts-1)]);
+}
+
+template<int N> void PS2OptionButtonPress(int8 action) {
+	if (action != FEOPTION_ACTION_SELECT && action != FEOPTION_ACTION_LEFT && action != FEOPTION_ACTION_RIGHT)
+		return;
+	int n = ps2Options[N].numTexts;
+	*ps2Options[N].value = (Clamp(*ps2Options[N].value, 0, n-1) + (action == FEOPTION_ACTION_LEFT ? n-1 : 1)) % n;
+	CDraw::ApplyPS2Options();
+	FrontEndMenuManager.SaveSettings();
+}
+
+#define PS2_OPTION(text, n, save) MENUACTION_CFO_DYNAMIC, text, { new CCFODynamic(ps2Options[n].value, "PS2", save, PS2OptionDraw<n>, PS2OptionButtonPress<n>) }, 0, 0, MENUALIGN_LEFT,
+
+void PS2ReflectionsAfterChange(int8 before, int8 after) {
+	CDraw::ApplyPS2Options();
+}
+
+void PS2GraphicsAfterChange(int8 before, int8 after) {
+#ifdef EXTENDED_COLOURFILTER
+	// belongs to it, but can be changed again
+	if (after)
+		CPostFX::EffectSwitch = CPostFX::POSTFX_NORMAL;
+#endif
+	CDraw::ApplyPS2Options();
+	FrontEndMenuManager.SaveSettings();
+}
+
+#ifdef EXTENDED_COLOURFILTER
+// The PS2 filter makes its own trails, which are adjusted here while PS2 graphics are on
+wchar* MotionBlurDraw(bool *disabled, bool userHovering) {
+	static const char *trails[] = { "FEM_OFF", "FEM_NRM", "PS2_TRS" };
+	*disabled = CPostFX::EffectSwitch != CPostFX::POSTFX_NORMAL;
+	if (CDraw::ms_nPS2Graphics)
+		return TheText.Get(trails[Clamp(CDraw::ms_nPS2Trails, 0, 2)]);
+	return TheText.Get(CPostFX::MotionBlurOn ? "FEM_ON" : "FEM_OFF");
+}
+
+void MotionBlurButtonPress(int8 action) {
+	if (action != FEOPTION_ACTION_SELECT && action != FEOPTION_ACTION_LEFT && action != FEOPTION_ACTION_RIGHT)
+		return;
+	if (CDraw::ms_nPS2Graphics)
+		CDraw::ms_nPS2Trails = (Clamp(CDraw::ms_nPS2Trails, 0, 2) + (action == FEOPTION_ACTION_LEFT ? 2 : 1)) % 3;
+	else
+		CPostFX::MotionBlurOn = !CPostFX::MotionBlurOn;
+	FrontEndMenuManager.SaveSettings();
+}
+#endif
+
+// The picture and speed of the PS2 version
+void SetOriginalPS2(int8 action) {
+	if (action != FEOPTION_ACTION_SELECT)
+		return;
+	FrontEndMenuManager.m_PrefsFrameLimiter = true;
+	CDraw::ms_nFrameRateCap = 0;
+	CDraw::ms_nPS2Graphics = 1;
+	CDraw::ms_nPS2Resolution = CDraw::PS2RES_ORIGINAL;
+	CDraw::ms_nPS2Shape = 1;
+	CDraw::ms_nPS2Flicker = 1;
+	CDraw::ms_nPS2Scaling = 0;
+	CDraw::ms_nPS2Dither = 0;
+	CDraw::ms_nPS2Trails = CDraw::PS2TRAILS_ORIGINAL;
+	CDraw::ms_nPS2AlphaTest = 1;
+	CDraw::ms_nPS2Hud = 1;
+	CDraw::ms_nPS2SharpHud = 1;	// not original, but it has to be readable
+	CDraw::ms_nPS2Sprites = 1;
+	CDraw::ms_nPS2Reflections = 1;
+#ifdef EXTENDED_PIPELINES
+	// not on the PS2
+	CustomPipes::VehiclePipeSwitch = CustomPipes::VEHICLEPIPE_MATFX;
+	CustomPipes::RimlightEnable = false;
+	CustomPipes::LightmapEnable = false;
+	CustomPipes::GlossEnable = false;
+#endif
+	PS2GraphicsAfterChange(0, 1);
+	FrontEndMenuManager.SetHelperText(0);
+}
+#endif
 
 void RestoreDefDisplay(int8 action) {
 	if (action != FEOPTION_ACTION_SELECT)
@@ -768,6 +900,9 @@ CMenuScreenCustom aScreens[] = {
 	// MENUPAGE_GRAPHICS_SETTINGS
 	{ "FET_GFX", MENUPAGE_OPTIONS, new CCustomScreenLayout({40, 78, 25, true, true}), GraphicsGoBack,
 
+#ifdef RW_VULKAN
+		MENUACTION_CHANGEMENU,	"FET_PS2", { nil, SAVESLOT_NONE, MENUPAGE_PS2_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+#endif
 #ifndef GTA_HANDHELD
 		MENUACTION_SCREENRES,	"FED_RES", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
@@ -776,17 +911,47 @@ CMenuScreenCustom aScreens[] = {
 #ifdef LEGACY_MENU_OPTIONS
 		MENUACTION_FRAMESYNC,	"FEM_VSC", {nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 #endif
+#ifdef RW_VULKAN
+		MENUACTION_CFO_DYNAMIC,	"PS2_FPS", { new CCFODynamic(&CDraw::ms_nFrameRateCap, "Graphics", "FrameRateCap", FrameRateDraw, FrameRateButtonPress) }, 0, 0, MENUALIGN_LEFT,
+#else
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+#endif
 		MULTISAMPLING_SELECTOR
 		ISLAND_LOADING_SELECTOR
 		DUALPASS_SELECTOR
-#ifdef EXTENDED_COLOURFILTER
+#ifdef RW_VULKAN
+		// colour filter and motion blur are on the PS2 page
+#elif defined EXTENDED_COLOURFILTER
 		POSTFX_SELECTORS
 #elif defined LEGACY_MENU_OPTIONS
 		MENUACTION_TRAILS,		"FED_TRA", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
 		// re3.cpp inserts here pipeline selectors if neo/neo.txd exists and EXTENDED_PIPELINES defined
 		MENUACTION_CFO_DYNAMIC,	"FET_DEF", { new CCFODynamic(nil, nil, nil, nil, RestoreDefGraphics) }, 320, 0, MENUALIGN_CENTER,
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 320, 0, MENUALIGN_CENTER,
+	},
+#endif
+
+#ifdef RW_VULKAN
+	// MENUPAGE_PS2_SETTINGS
+	{ "FET_PS2", MENUPAGE_GRAPHICS_SETTINGS, new CCustomScreenLayout({40, 78, 25, true, true}), nil,
+		MENUACTION_CFO_SELECT,	"FET_PS2", { new CCFOSelect(&CDraw::ms_nPS2Graphics, "PS2", "Graphics", off_on, 2, false, PS2GraphicsAfterChange) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_DYNAMIC,	"PS2_ORG", { new CCFODynamic(nil, nil, nil, nil, SetOriginalPS2) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_DYNAMIC,	"PS2_FPS", { new CCFODynamic(nil, nil, nil, FrameRateDraw, FrameRateButtonPress) }, 0, 0, MENUALIGN_LEFT,
+		PS2_OPTION("PS2_RES", PS2OPT_RESOLUTION, "Resolution")
+		PS2_OPTION("PS2_SHP", PS2OPT_SHAPE, "Shape")
+		PS2_OPTION("PS2_SFT", PS2OPT_SOFTENING, "Softening")
+		PS2_OPTION("PS2_SCL", PS2OPT_SCALING, "SharpScaling")
+		PS2_OPTION("PS2_DTH", PS2OPT_DITHER, "Colours16Bit")
+#ifdef EXTENDED_COLOURFILTER
+		MENUACTION_CFO_SELECT,	"FED_CLF", { new CCFOSelect((int8*)&CPostFX::EffectSwitch, "Graphics", "ColourFilter", filterNames, ARRAY_SIZE(filterNames), false) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_DYNAMIC,	"FED_MBL", { new CCFODynamic((int8*)&CPostFX::MotionBlurOn, "Graphics", "MotionBlur", MotionBlurDraw, MotionBlurButtonPress) }, 0, 0, MENUALIGN_LEFT,
+#endif
+		PS2_OPTION("PS2_ALP", PS2OPT_ALPHATEST, "AlphaTest")
+		PS2_OPTION("PS2_HUD", PS2OPT_HUD, "Hud")
+		PS2_OPTION("PS2_SHH", PS2OPT_SHARPHUD, "SharpHud")
+		PS2_OPTION("PS2_SPR", PS2OPT_SPRITES, "Sprites")
+		MENUACTION_CFO_SELECT,	"PS2_REF", { new CCFOSelect(&CDraw::ms_nPS2Reflections, "PS2", "Reflections", off_on, 2, false, PS2ReflectionsAfterChange) }, 0, 0, MENUALIGN_LEFT,
 		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 320, 0, MENUALIGN_CENTER,
 	},
 #endif

@@ -366,6 +366,9 @@ DoRWStuffEndOfFrame(void)
 	CDebug::DisplayScreenStrings();	// custom
 	CDebug::DebugDisplayTextBuffer();
 	FlushObrsPrintfs();
+#ifdef EXTENDED_COLOURFILTER
+	CPostFX::EndOfFrame(Scene.camera);
+#endif
 	RwCameraEndUpdate(Scene.camera);
 	RsCameraShowRaster(Scene.camera);
 #ifndef MASTER
@@ -1691,6 +1694,9 @@ Idle(void *arg)
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
 
+#ifdef EXTENDED_COLOURFILTER
+		CPostFX::BeginHud(Scene.camera);
+#endif
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();
 		tbEndTimer("Render2dStuff");

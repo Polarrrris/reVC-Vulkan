@@ -91,7 +91,7 @@ DefinedState(void)
 	rw::SetRenderState(rw::ALPHATESTFUNC, rw::ALPHAGREATEREQUAL);
 	rw::SetRenderState(rw::ALPHATESTREF, 3);
 
-	rw::SetRenderState(rw::GSALPHATEST, gPS2alphaTest);
+	rw::SetRenderState(rw::GSALPHATEST, gPS2alphaTest || CDraw::PS2AlphaTest());
 #else
 	// D3D stuff
 	RwD3D8SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);

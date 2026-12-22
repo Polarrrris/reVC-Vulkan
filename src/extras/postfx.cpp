@@ -12,6 +12,8 @@
 #include "Camera.h"
 #include "MBlur.h"
 #include "postfx.h"
+#include "Draw.h"
+#include "Frontend.h"
 #include "Timer.h"
 
 RwRaster *CPostFX::pFrontBuffer;
@@ -20,6 +22,8 @@ bool CPostFX::bJustInitialised;
 int CPostFX::EffectSwitch = POSTFX_NORMAL;
 bool CPostFX::BlurOn = false;
 bool CPostFX::MotionBlurOn = false;
+
+static bool ps2FrameValid;	// pFrontBuffer has the last frame (PS2 filter)
 
 static RwIm2DVertex Vertex[4];
 static RwIm2DVertex Vertex2[4];
@@ -59,6 +63,7 @@ CPostFX::Open(RwCamera *cam)
 	pFrontBuffer = RwRasterCreate(width, height, depth, rwRASTERTYPECAMERATEXTURE);
 	pBackBuffer = RwRasterCreate(width, height, depth, rwRASTERTYPECAMERATEXTURE);
 	bJustInitialised = true;
+	ps2FrameValid = false;
 
 	float zero, xmax, ymax;
 
@@ -387,6 +392,160 @@ CPostFX::GetBackBuffer(RwCamera *cam)
 	RwRasterPopContext();
 }
 
+// The filter as it is in the PS2 executable (0x381CE0), for librw's PS2 mode.
+// There the texture isn't a copy: a camera raster used as a texture is the other one of the
+// two frame buffers, the one on screen. So it's the whole last frame, with HUD and fade.
+bool
+CPostFX::IsPS2(void)
+{
+#ifdef RW_VULKAN
+	int32 w, h;
+	return EffectSwitch == POSTFX_NORMAL && rw::gl3::ps2FrameSize(&w, &h);
+#else
+	return false;
+#endif
+}
+
+static void
+PS2OverlayPass(RwIm2DVertex *verts, int32 r, int32 g, int32 b, int32 a, int32 src, int32 dst)
+{
+	for(int i = 0; i < 4; i++)
+		RwIm2DVertexSetIntRGBA(&verts[i], r, g, b, a);
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)src);
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)dst);
+	RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, verts, 4, Index, 6);
+}
+
+// The PS2 version samples the last frame at the centre of its texels. The GS takes a pixel at its corner,
+// so the coordinates are half a texel on (0x3838a0: u from 0.5/1024, v from 0.5/512).
+static void
+MoveTexCoords(RwCamera *cam, RwRaster *front, float texels)
+{
+#ifdef RW_VULKAN
+	int32 w = 640, h = 448;
+	rw::gl3::ps2FrameSize(&w, &h);
+	float recipZ = 1.0f/RwCameraGetNearClipPlane(cam);
+	float du = texels*RwRasterGetWidth(RwCameraGetRaster(cam))/w/RwRasterGetWidth(front);
+	float dv = texels*RwRasterGetHeight(RwCameraGetRaster(cam))/h/RwRasterGetHeight(front);
+	static const float us[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+	static const float vs[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+	for(int i = 0; i < 4; i++){
+		RwIm2DVertexSetU(&Vertex[i], us[i] + du, recipZ);
+		RwIm2DVertexSetV(&Vertex[i], vs[i] + dv, recipZ);
+	}
+#endif
+}
+
+void
+CPostFX::RenderPS2(RwCamera *cam, int32 r, int32 g, int32 b, int32 a, int32 type)
+{
+#ifdef RW_VULKAN
+	switch(type){
+	case MOTION_BLUR_SECURITY_CAM: r = 0; g = 255; b = 0; a = 128; break;
+	case MOTION_BLUR_INTRO: r = 100; g = 220; b = 230; a = 158; break;
+	case MOTION_BLUR_INTRO2: r = 80; g = 255; b = 230; a = 138; break;
+	case MOTION_BLUR_INTRO3: r = 255; g = 60; b = 60; a = 200; break;
+	case MOTION_BLUR_INTRO4: r = 255; g = 180; b = 180; a = 128; break;
+	}
+
+	int32 w = 640, h = 448;
+	rw::gl3::ps2FrameSize(&w, &h);
+	// moved by two pixels of the PS2's frame buffer
+	float dx = 2.0f*RwRasterGetWidth(RwCameraGetRaster(cam))/w;
+	float dy = 2.0f*RwRasterGetHeight(RwCameraGetRaster(cam))/h;
+	RwIm2DVertex moved[4];
+	for(int i = 0; i < 4; i++){
+		moved[i] = Vertex[i];
+		RwIm2DVertexSetScreenX(&moved[i], Vertex[i].getScreenX() + dx);
+		RwIm2DVertexSetScreenY(&moved[i], Vertex[i].getScreenY() + dy);
+	}
+
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, pFrontBuffer);
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+	if(type == MOTION_BLUR_SNIPER)
+		PS2OverlayPass(Vertex, r, g, b, a, rwBLENDSRCALPHA, rwBLENDINVSRCALPHA);
+	else{
+		PS2OverlayPass(moved, Min(r*2, 255), Min(g*2, 255), Min(b*2, 255), 30, rwBLENDSRCALPHA, rwBLENDINVSRCALPHA);
+		// The GS takes colours of up to twice white, add what is above
+		if(r*2 > 255 || g*2 > 255 || b*2 > 255)
+			PS2OverlayPass(moved, Max(r*2-255, 0), Max(g*2-255, 0), Max(b*2-255, 0), 30, rwBLENDSRCALPHA, rwBLENDONE);
+		PS2OverlayPass(Vertex, r, g, b, a, rwBLENDONE, rwBLENDONE);
+		PS2OverlayPass(moved, r, g, b, a, rwBLENDONE, rwBLENDONE);
+	}
+#endif
+}
+
+// Not in the PS2 version: its colours, but from the current frame, so that nothing is left of the last one.
+// A still picture comes out the same: what the last frame adds again and again is added at once.
+void
+CPostFX::RenderPS2NoTrails(RwCamera *cam, int32 r, int32 g, int32 b)
+{
+	const float keep = 225.0f/255.0f;
+	float left[3] = { r/255.0f, g/255.0f, b/255.0f };
+	for(int i = 0; i < 3; i++){
+		float k = Min(left[i]*2.0f + left[i]*2.0f*30.0f/255.0f, 0.8f);
+		left[i] = keep*k/(1.0f - k);
+	}
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nil);
+	PS2OverlayPass(Vertex, 0, 0, 0, 30, rwBLENDSRCALPHA, rwBLENDINVSRCALPHA);
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, pBackBuffer);
+	while(left[0] > 0.002f || left[1] > 0.002f || left[2] > 0.002f){
+		int32 c[3];
+		for(int i = 0; i < 3; i++){
+			c[i] = Min(left[i], 1.0f)*255.0f + 0.5f;
+			left[i] = Max(left[i] - 1.0f, 0.0f);
+		}
+		PS2OverlayPass(Vertex, c[0], c[1], c[2], 255, rwBLENDONE, rwBLENDONE);
+	}
+}
+
+// The last frame for the trails
+void
+CPostFX::KeepPS2Frame(RwCamera *cam)
+{
+	if(pFrontBuffer == nil || !IsPS2()){
+		ps2FrameValid = false;
+		return;
+	}
+	// at game cadence, like in Render
+	if(!ps2FrameValid || CTimer::GetRenderTicks()){
+		RwRasterPushContext(pFrontBuffer);
+		RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
+		RwRasterPopContext();
+		ps2FrameValid = true;
+	}
+}
+
+static bool hudBegun;
+
+// Called when the scene is drawn. A sharp HUD goes on top of the finished picture,
+// so it isn't in the trails either.
+void
+CPostFX::BeginHud(RwCamera *cam)
+{
+#ifdef RW_VULKAN
+	if(!CDraw::ms_nPS2SharpHud || !CDraw::PS2Mode())
+		return;
+	KeepPS2Frame(cam);
+	hudBegun = true;
+	rw::gl3::beginPS2Overlay();
+#endif
+}
+
+// Called when everything is drawn
+void
+CPostFX::EndOfFrame(RwCamera *cam)
+{
+#ifdef RW_VULKAN
+	// from the next frame on
+	rw::gl3::setPS2Menu(FrontEndMenuManager.m_bMenuActive);
+#endif
+	if(!hudBegun)
+		KeepPS2Frame(cam);
+	hudBegun = false;
+}
+
 void
 CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blur, int32 type, uint32 bluralpha)
 {
@@ -397,7 +556,9 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 	assert(pFrontBuffer);
 	assert(pBackBuffer);
 
-	if(type == MOTION_BLUR_LIGHT_SCENE){
+	bool ps2 = IsPS2();
+	// the smoothing is not original
+	if(type == MOTION_BLUR_LIGHT_SCENE && !ps2){
 		unsigned samples = CTimer::GetRenderTicks();
 		if(!samples && !NumValues) samples = 1;
 		for(unsigned n = 0; n < samples; n++)
@@ -408,7 +569,11 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 		blur = AvgAlpha;
 	}
 
-	if(NeedBackBuffer())
+	bool ps2NoTrails = false;
+#ifdef RW_VULKAN
+	ps2NoTrails = ps2 && CDraw::ms_nPS2Trails == CDraw::PS2TRAILS_OFF && type == MOTION_BLUR_LIGHT_SCENE;
+#endif
+	if(!ps2 && NeedBackBuffer() || ps2NoTrails)
 		GetBackBuffer(cam);
 
 	DefinedState();
@@ -418,7 +583,22 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
 
-	if(type == MOTION_BLUR_SNIPER){
+	if(ps2){
+		if(ps2FrameValid){
+			MoveTexCoords(cam, pFrontBuffer, 0.5f);
+			uint32 more = 175.0f * CMBlur::Drunkness;
+			if(ps2NoTrails)
+				RenderPS2NoTrails(cam, red, green, blue);
+			else
+				RenderPS2(cam, red, green, blue, blur, type);
+#ifdef RW_VULKAN
+			if(CDraw::ms_nPS2Trails == CDraw::PS2TRAILS_STRONG && type != MOTION_BLUR_SNIPER)
+				more = Max(more, 140u);
+#endif
+			RenderMotionBlur(cam, more);
+			MoveTexCoords(cam, pFrontBuffer, 0.0f);
+		}
+	}else if(type == MOTION_BLUR_SNIPER){
 		if(!bJustInitialised)
 			RenderOverlaySniper(cam, red, green, blue, blur);
 	}else switch(EffectSwitch){
@@ -439,7 +619,7 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 		break;
 	}
 
-	if(!bJustInitialised)
+	if(!ps2 && !bJustInitialised)
 		RenderMotionBlur(cam, 175.0f * CMBlur::Drunkness);
 
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
@@ -449,7 +629,7 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 
-	if(NeedFrontBuffer(type)){
+	if(!ps2 && NeedFrontBuffer(type)){
 		// Keep the temporal feedback buffer at game cadence, not display cadence.
 		if(bJustInitialised || CTimer::GetRenderTicks()){
 			RwRasterPushContext(pFrontBuffer);

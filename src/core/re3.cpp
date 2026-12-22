@@ -37,6 +37,7 @@
 #include "main.h"
 #include "Script.h"
 #include "MBlur.h"
+#include "Draw.h"
 #include "postfx.h"
 #include "custompipes.h"
 #include "MemoryHeap.h"
@@ -528,6 +529,9 @@ bool LoadINISettings()
 #ifdef LEGACY_MENU_OPTIONS
 	ReadIniIfExists("Graphics", "VSync", &FrontEndMenuManager.m_PrefsVsyncDisp);
 	ReadIniIfExists("Graphics", "Trails", &CMBlur::BlurOn);
+#ifdef RW_VULKAN
+	ReadIniIfExists("PS2", "Trails", &CDraw::ms_nPS2Trails);
+#endif
 #endif
 	ReadIniIfExists("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);
 	ReadIniIfExists("Controller", "Method", &FrontEndMenuManager.m_ControlMethod);
@@ -636,6 +640,9 @@ void SaveINISettings()
 #ifdef LEGACY_MENU_OPTIONS
 	StoreIni("Graphics", "VSync", FrontEndMenuManager.m_PrefsVsyncDisp);
 	StoreIni("Graphics", "Trails", CMBlur::BlurOn);
+#ifdef RW_VULKAN
+	StoreIni("PS2", "Trails", CDraw::ms_nPS2Trails);
+#endif
 #endif
 	StoreIni("Graphics", "FrameLimiter", FrontEndMenuManager.m_PrefsFrameLimiter);
 	StoreIni("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);

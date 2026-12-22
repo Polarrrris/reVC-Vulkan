@@ -7,6 +7,7 @@
 #include "Frontend.h"
 #include "Messages.h"
 #include "Text.h"
+#include "Font.h"
 #include "Timer.h"
 
 wchar WideErrorString[25];
@@ -105,6 +106,45 @@ CText::Unload(void)
 	memset(szMissionTableName, 0, sizeof(szMissionTableName));
 }
 
+#ifdef RW_VULKAN
+// Menu texts that no GXT file has
+static wchar*
+GetBuiltInText(const char *key)
+{
+	static const struct { const char *key, *text; } texts[] = {
+		{ "FET_PS2", "PS2 GRAPHICS" },
+		{ "PS2_RES", "RESOLUTION" },
+		{ "PS2_R0", "640 X 448" },
+		{ "PS2_R1", "1280 X 896" },
+		{ "PS2_R2", "SAME AS SCREEN" },
+		{ "PS2_FPS", "FRAME RATE" },
+		{ "PS2_FPM", "NO LIMIT" },
+		{ "PS2_SHP", "SCREEN SHAPE" },
+		{ "PS2_S0", "FULL SCREEN" },
+		{ "PS2_S1", "4:3" },
+		{ "PS2_SFT", "TV SOFTENING" },
+		{ "PS2_SCL", "SCALING" },
+		{ "PS2_C0", "SMOOTH" },
+		{ "PS2_C1", "SHARP" },
+		{ "PS2_DTH", "16 BIT COLOURS" },
+		{ "PS2_TRS", "STRONG" },
+		{ "PS2_ALP", "PS2 ALPHA TEST" },
+		{ "PS2_HUD", "PS2 HUD" },
+		{ "PS2_SHH", "SHARP HUD" },
+		{ "PS2_SPR", "PS2 SPRITE SHAPES" },
+		{ "PS2_REF", "PS2 CAR REFLECTIONS" },
+		{ "PS2_ORG", "LIKE THE ORIGINAL PS2" },
+	};
+	static wchar buf[ARRAY_SIZE(texts)][32];
+	for(int i = 0; i < (int)ARRAY_SIZE(texts); i++)
+		if(strcmp(key, texts[i].key) == 0){
+			AsciiToUnicode(texts[i].text, buf[i]);
+			return buf[i];
+		}
+	return nil;
+}
+#endif
+
 wchar*
 CText::Get(const char *key)
 {
@@ -120,6 +160,11 @@ CText::Get(const char *key)
 		outstr = mission_keyArray.Search(key, mission_data.chars, &result);
 #else
 		outstr = mission_keyArray.Search(key, &result);
+#endif
+#ifdef RW_VULKAN
+	if(!result)
+		if(wchar *text = GetBuiltInText(key))
+			return text;
 #endif
 	return outstr;
 }

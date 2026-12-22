@@ -40,6 +40,12 @@ public:
 	static bool NeedBackBuffer(void);
 	static bool NeedFrontBuffer(int32 type);
 	static void GetBackBuffer(RwCamera *cam);
+	static bool IsPS2(void);
+	static void RenderPS2(RwCamera *cam, int32 r, int32 g, int32 b, int32 a, int32 type);
+	static void RenderPS2NoTrails(RwCamera *cam, int32 r, int32 g, int32 b);
+	static void KeepPS2Frame(RwCamera *cam);
+	static void BeginHud(RwCamera *cam);
+	static void EndOfFrame(RwCamera *cam);
 	static bool UseBlurColours(void) { return EffectSwitch != POSTFX_SIMPLE; }
 };
 

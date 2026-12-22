@@ -15,7 +15,7 @@ enum Config {
 	MODELINFOSIZE = 6500,	// 4900 on PS2
 	TXDSTORESIZE = 1385,
 	COLSTORESIZE = 31,
-	EXTRADIRSIZE = 256,
+	EXTRADIRSIZE = 512,	// 256 originally, the PS2 maps with the PC extras need more
 	CUTSCENEDIRSIZE = 512,
 
 	SIMPLEMODELSIZE = 3885,

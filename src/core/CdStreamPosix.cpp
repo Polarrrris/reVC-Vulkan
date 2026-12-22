@@ -398,7 +398,12 @@ CdStreamSync(int32 channel)
 	if ( pChannel->nSectorsToRead != 0 )
 	{
 		pChannel->bLocked = true;
-		while (pChannel->bLocked && pChannel->nSectorsToRead != 0){
+		// The stream thread clears nSectorsToRead and then reads bLocked; we set bLocked and
+		// then read nSectorsToRead. Without full fences on both sides each thread can miss
+		// the other's store (ARM reorders them), the thread doesn't post and we wait forever.
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		while (__atomic_load_n(&pChannel->bLocked, __ATOMIC_ACQUIRE) &&
+		       __atomic_load_n(&pChannel->nSectorsToRead, __ATOMIC_ACQUIRE) != 0){
 			sem_wait(pChannel->pDoneSemaphore);
 		}
 		pChannel->bLocked = false;
@@ -507,7 +512,8 @@ void *CdStreamThread(void *param)
 #endif
 
 		pChannel->nSectorsToRead = 0;
-		if ( pChannel->bLocked )
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);	// see CdStreamSync
+		if ( __atomic_load_n(&pChannel->bLocked, __ATOMIC_ACQUIRE) )
 		{
 			pChannel->bLocked = 0;
 			sem_post(pChannel->pDoneSemaphore);

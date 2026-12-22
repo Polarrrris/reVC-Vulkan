@@ -112,7 +112,7 @@ enum
 #endif
 };
 #define MAX_PEDSFX                 7
-#define PED_BLOCKSIZE              79000
+#define PED_BLOCKSIZE              110000 // was 79000, but the longest comments have 105504 bytes (PC) and 107520 (PS2)
 
 #define MAXPROVIDERS               64
 

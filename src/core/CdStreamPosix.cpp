@@ -200,7 +200,10 @@ CdStreamInit(int32 numChannels)
 {
 	struct statvfs fsInfo;
 
-	if((statvfs("models/gta3.img", &fsInfo)) < 0)
+	char *imgPath = casepath("models/gta3.img");
+	int fsResult = statvfs(imgPath ? imgPath : "models/gta3.img", &fsInfo);
+	free(imgPath);
+	if(fsResult < 0)
 	{
 		CDTRACE("can't get filesystem info");
 		ASSERT(0);

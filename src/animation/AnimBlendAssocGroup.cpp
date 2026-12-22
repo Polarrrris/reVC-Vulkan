@@ -166,6 +166,38 @@ CAnimBlendAssocGroup::CreateAssociations(const char *name)
 	numAssociations = animBlock->numAnims;
 }
 
+// The files of the PS2 version don't have all animations of the PC version (walking
+// sideways and backwards for the mouse controls, for example). Take the closest one then.
+static CAnimBlendHierarchy*
+FindAnimation(const char *name, CAnimBlock *block)
+{
+	static const char *const substitutes[][2] = {
+		{ "run", "run_player" },
+		{ "walk_start", "walk_start" },
+		{ "walk", "walk_player" },
+		{ "", "idle_stance" },
+	};
+	CAnimBlendHierarchy *hier = CAnimManager::GetAnimation(name, block);
+	if(hier)
+		return hier;
+
+	char base[32];
+	strncpy(base, name, sizeof(base)-1);
+	base[sizeof(base)-1] = '\0';
+	char *direction = strrchr(base, '_');
+	if(direction){
+		*direction = '\0';
+		hier = CAnimManager::GetAnimation(base, block);
+	}
+	for(size_t i = 0; hier == nil && i < ARRAY_SIZE(substitutes); i++)
+		if(strncasecmp(name, substitutes[i][0], strlen(substitutes[i][0])) == 0)
+			hier = CAnimManager::GetAnimation(substitutes[i][1], block);
+	if(hier == nil)
+		hier = CAnimManager::GetAnimation(block->firstIndex);
+	debug("Animation %s of %s is missing, using %s\n", name, block->name, hier->name);
+	return hier;
+}
+
 // Create associations from hierarchies for a given clump
 void
 CAnimBlendAssocGroup::CreateAssociations(const char *blockName, RpClump *clump, const char **animNames, int numAssocs)
@@ -179,7 +211,7 @@ CAnimBlendAssocGroup::CreateAssociations(const char *blockName, RpClump *clump, 
 
 	numAssociations = 0;
 	for(i = 0; i < numAssocs; i++){
-		assocList[i].Init(clump, CAnimManager::GetAnimation(animNames[i], animBlock));
+		assocList[i].Init(clump, FindAnimation(animNames[i], animBlock));
 		assocList[i].animId = firstAnimId + i;
 		assocList[i].groupId = groupId;
 	}

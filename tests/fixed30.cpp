@@ -147,6 +147,25 @@ int main(void)
 		CDraw::SetFOV(60.0f);
 		CPointLights::NumLights = 2;
 		history.capture(player, game.capture(&camera, false));
+		{
+			// The camera flag only cuts together with a visible jump or turn.
+			FixedGameplay g;
+			RwMatrix start = camera.matrix;
+			rw::int64 now = 1;
+			auto shot = [&](float dx, float yaw, bool flag){
+				g.begin(now += 33333334, &camera);
+				rw::V3d pos = camera.matrix.pos;
+				rw::Matrix::makeRotation(&camera.matrix, rw::Quat::rotation(yaw, rw::makeV3d(0, 1, 0)));
+				camera.matrix.pos = pos;
+				camera.matrix.pos.x += dx;
+				return g.capture(&camera, flag);
+			};
+			shot(0, 0, false);
+			CHECK(!shot(0.2f, 0, true) && !shot(5.0f, 0, false));
+			CHECK(shot(5.0f, 0, true) && shot(25.0f, 0, false));
+			CHECK(!shot(0, 0.1f, true) && !shot(0, 1.0f, false) && shot(0, 2.0f, true));
+			camera.matrix = start;
+		}
 		float rotor = 0.0f;
 		uint32 flicker = 0;
 		const uint32 startMs = CTimer::GetTimeInMilliseconds();
@@ -171,7 +190,9 @@ int main(void)
 				data.bone.t.x = float(tick);
 				data.bone.q = rw::Quat::rotation(float(tick) * 0.04f, rw::makeV3d(0, 0, 1));
 				CDraw::SetFOV(60.0f + tick);
+				// A seamless camera mode change must not freeze the scene.
 				bool cut = game.capture(&camera, tick == 12);
+				if(tick == 12) CHECK(!cut);
 				// The seat callbacks run at ticks 6 and 21. Only the preceding
 				// snapshots know that entry or exit is in progress.
 				player.parent = tick >= 6 && tick < 21 ? 100 : -1;
@@ -206,7 +227,6 @@ int main(void)
 				CHECK(Abs(x - data.bone.t.x) < 1.0e-5f);
 				CHECK(Abs(data.bone.q.z - sinf(x * 0.02f)) < 1.0e-5f);
 				CHECK(x >= float(tick) - 1 && x <= float(tick));
-				if(tick == 12) CHECK(x == 12);
 				if(x > float(tick)-1 && x < float(tick)) ++intermediate;
 				CHECK(hinge.restore(doorTarget) == doorApplied);
 				CHECK(history.restore(player) == applied);

@@ -41,6 +41,14 @@ struct ObjectEffect {
 };
 ObjectEffect effects[NUMOBJECTS];
 int touched[NUMOBJECTS], numTouched;
+// Static entities never enter the moving object path, but garages, scripts,
+// the lift bridge and cranes still move them once per tick.
+struct MovedEntity {
+	int type, handle;	// type 0 marks a free entry
+	int ticks;	// captures left without another move
+	FixedRigidPose pose;
+};
+MovedEntity movedEntities[96];
 CStoredShadow tickShadows[MAX_STOREDSHADOWS];
 int16 numTickShadows;
 
@@ -131,6 +139,30 @@ FixedTarget target(CObject *obj)
 	return {rwObjectGetParent(obj->m_rwObject), nil, CPools::GetObjectRef(obj), obj->GetModelIndex(), -1};
 }
 
+int entityHandle(CEntity *e)
+{
+	if(e->IsObject()) return CPools::GetObjectRef(static_cast<CObject*>(e));
+	if(e->IsBuilding()) return CPools::GetBuildingPool()->GetIndex(static_cast<CBuilding*>(e));
+	if(e->IsDummy()) return CPools::GetDummyPool()->GetIndex(static_cast<CDummy*>(e));
+	return -1;
+}
+
+// Streaming and dummy conversion can free the entity at any time: resolve its handle.
+FixedTarget target(const MovedEntity &m)
+{
+	CEntity *e = nil;
+	if(m.type == ENTITY_TYPE_OBJECT && CPools::GetObjectPool()){
+		CObject *obj = CPools::GetObject(m.handle);
+		// Moving objects and pickups have their own path.
+		if(obj && obj->GetIsStatic() && !obj->bIsPickup) e = obj;
+	}else if(m.type == ENTITY_TYPE_BUILDING && CPools::GetBuildingPool())
+		e = CPools::GetBuildingPool()->GetAt(m.handle);
+	else if(m.type == ENTITY_TYPE_DUMMY && CPools::GetDummyPool())
+		e = CPools::GetDummyPool()->GetAt(m.handle);
+	if(!e || !e->m_rwObject) return {};
+	return {rwObjectGetParent(e->m_rwObject), nil, m.handle, e->GetModelIndex(), -2 - m.type};
+}
+
 template<class T>
 FixedWheels readWheels(T *v)
 {
@@ -215,7 +247,34 @@ void present(bool restore, float alpha)
 		if(restore) objects[i].restore(live);
 		else objects[i].apply(live, alpha);
 	}
+	for(auto &m : movedEntities){
+		if(!m.type) continue;
+		if(restore) m.pose.restore(target(m));
+		else m.pose.apply(target(m), alpha);
+	}
 }
+}
+
+void FixedWorld::track(CEntity *entity)
+{
+	if(!entity || !entity->m_rwObject) return;
+	int type = entity->GetType(), handle = entityHandle(entity);
+	if(handle < 0) return;
+	MovedEntity *slot = nil;
+	for(auto &m : movedEntities){
+		if(m.type == type && m.handle == handle){
+			m.ticks = 2;
+			return;
+		}
+		if(!slot && (!m.type || !target(m).root)) slot = &m;
+	}
+	if(!slot) return;
+	slot->type = type;
+	slot->handle = handle;
+	slot->ticks = 2;
+	slot->pose.reset();
+	// The pose before the first step, so that the movement also starts smoothly.
+	slot->pose.capture(target(*slot), true);
 }
 
 // Save only objects touched by draw-time effects, including on stalled frames.
@@ -286,6 +345,13 @@ void FixedWorld::capture(bool cut)
 	auto *op = CPools::GetObjectPool();
 	for(int i = 0; op && i < op->GetSize() && i < NUMOBJECTS; i++)
 		objects[i].capture(target(op->GetSlot(i)), cut);
+
+	for(auto &m : movedEntities){
+		if(!m.type) continue;
+		// One capture after the last move settles both poses at the end position.
+		if(--m.ticks < 0 || !target(m).root) m.type = 0;
+		else m.pose.capture(target(m), cut);
+	}
 
 	// Preserve only simulation submissions. PreRender rebuilds the rest per draw.
 	numTickShadows = CShadows::ShadowsStoredToBeRendered;

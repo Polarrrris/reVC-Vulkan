@@ -27,8 +27,9 @@ baseline, build in a separate directory with `-DREVC_FIXED30=OFF`.
 
 The first active frame seeds the camera with one game tick. Thereafter the
 scheduler consumes monotonic elapsed time, with at most four steps per draw.
-Long stalls discard backlog. A camera cut or a jump over 20 world units
-collapses the snapshot pair. Interpolation introduces up to one simulation
+Long stalls discard backlog. A jump over 20 world
+units collapses the snapshot pair, and so does a camera switch with a visible
+jump or turn. Seamless mode changes, such as entering a car, keep interpolating. Interpolation introduces up to one simulation
 step of additional camera latency. The temporary RW camera transform and
 render delta are restored at scope exit. Pedestrians (including occupants),
 vehicle roots, moving non-pickup objects and FOV use the same factor. Pool
@@ -39,6 +40,11 @@ world unit. Live application and restoration still require exact handles.
 Cuts, jumps over five units and non-rigid transforms break the pair.
 Attached peds are excluded. `REVC_NO_PLAYER_INTERPOLATION=1` disables only the
 player's interpolation. Reconfigure CMake to include `src/core/FixedWorld.cpp`.
+
+Garage doors, the lift bridge, cranes and script-moved objects are static
+entities (often dummies or buildings) that game code repositions directly.
+`TRACK_MOVED_ENTITY` registers them before each move, and `FixedWorld`
+interpolates them until one tick after the last move.
 
 In fixed mode, wheel contact, rotor updates, door swing (including the
 bonnet and boot where applicable), and moving boat parts advance at tick

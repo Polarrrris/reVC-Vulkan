@@ -71,8 +71,11 @@ public:
 	{
 		previous = current;
 		current = *RwFrameGetMatrix(next);
-		bool cut = stale || !continuous || camera != next || cameraCut ||
-		           rw::length(rw::sub(current.pos, previous.pos)) > 20.0f;
+		float moved = rw::length(rw::sub(current.pos, previous.pos));
+		// The game also flags seamless mode changes, such as entering a car.
+		// Only a visible jump is a cut: anything else would freeze the scene for a tick.
+		bool cut = stale || !continuous || camera != next || moved > 20.0f ||
+		           (cameraCut && (moved > 1.0f || rw::dot(current.at, previous.at) < 0.97f));
 		stale = false;
 		if(cut) previous = current;
 		previousFov = currentFov;

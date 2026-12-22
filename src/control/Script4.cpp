@@ -40,6 +40,7 @@
 #include "Zones.h"
 #include "Bike.h"
 #include "Wanted.h"
+#include "FixedWorld.h"
 
 #ifdef FIX_BUGS
 static bool IsSlideObjectUsedWrongByScript(const CVector& posTarget, const CVector& slideBy)
@@ -527,6 +528,7 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 			UpdateCompareFlag(true);
 			return 0;
 		}
+		TRACK_MOVED_ENTITY(pObject);
 		pObject->SetHeading(DEGTORAD(newHeading));
 		pObject->GetMatrix().UpdateRW();
 		pObject->UpdateRwFrame();
@@ -590,6 +592,7 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 			UpdateCompareFlag(true);
 			return 0;
 		}
+		TRACK_MOVED_ENTITY(pObject);
 		pObject->Teleport(newPosition);
 		UpdateCompareFlag(newPosition == posTarget); // using direct comparasion here is fine
 		return 0;

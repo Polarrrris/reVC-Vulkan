@@ -5,6 +5,7 @@
 #include "ModelIndices.h"
 #include "PathFind.h"
 #include "Stats.h"
+#include "FixedWorld.h"
 
 CEntity *CBridge::pLiftRoad;
 CEntity *CBridge::pLiftPart;
@@ -96,6 +97,9 @@ void CBridge::Update()
 	// Move bridge part
 	if (liftHeight != OldLift)
 	{
+		TRACK_MOVED_ENTITY(pLiftPart);
+		TRACK_MOVED_ENTITY(pLiftRoad);
+		TRACK_MOVED_ENTITY(pWeight);
 		pLiftPart->GetMatrix().GetPosition().z = DefaultZLiftPart + liftHeight;
 		pLiftPart->GetMatrix().UpdateRW();
 		pLiftPart->UpdateRwFrame();

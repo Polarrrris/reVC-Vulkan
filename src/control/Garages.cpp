@@ -25,6 +25,7 @@
 #include "World.h"
 #include "VarConsole.h"
 #include "SaveBuf.h"
+#include "FixedWorld.h"
 
 #define ROTATED_DOOR_OPEN_SPEED (0.015f)
 #define ROTATED_DOOR_CLOSE_SPEED (0.02f)
@@ -1451,6 +1452,8 @@ bool CGarages::IsCarSprayable(CVehicle * pVehicle)
 void CGarage::UpdateDoorsHeight()
 {
 	RefreshDoorPointers(false);
+	TRACK_MOVED_ENTITY(m_pDoor1);
+	TRACK_MOVED_ENTITY(m_pDoor2);
 	if (m_pDoor1) {
 		m_pDoor1->GetMatrix().GetPosition().z = m_fDoorPos + m_fDoor1Z;
 		if (m_bRotatedDoor) {
@@ -1490,6 +1493,7 @@ void CGarage::BuildRotatedDoorMatrix(CEntity * pDoor, float fPosition)
 void CGarage::UpdateCrusherAngle()
 {
 	RefreshDoorPointers(false);
+	TRACK_MOVED_ENTITY(m_pDoor2);
 	m_pDoor2->GetMatrix().SetRotateXOnly(TWOPI - m_fDoorPos);
 	m_pDoor2->GetMatrix().UpdateRW();
 	m_pDoor2->UpdateRwFrame();
@@ -1498,6 +1502,8 @@ void CGarage::UpdateCrusherAngle()
 void CGarage::UpdateCrusherShake(float X, float Y)
 {
 	RefreshDoorPointers(false);
+	TRACK_MOVED_ENTITY(m_pDoor1);
+	TRACK_MOVED_ENTITY(m_pDoor2);
 	m_pDoor1->GetMatrix().GetPosition().x += X;
 	m_pDoor1->GetMatrix().GetPosition().y += Y;
 	m_pDoor1->GetMatrix().UpdateRW();

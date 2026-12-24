@@ -84,12 +84,24 @@ CRubbish::Render(void)
 				pos = sheet->m_animatedPos;
 				// Not fully visible during animation, calculate current alpha
 				if(!sheet->m_isVisible || !sheet->m_targetIsVisible){
-					float t = (float)(CTimer::GetTimeInMilliseconds() - sheet->m_moveStart)/sheet->m_moveDuration;
+					float t = Max(int32(CTimer::GetRenderTimeInMilliseconds() - sheet->m_moveStart), 0)/(float)sheet->m_moveDuration;
 					float f1 = sheet->m_isVisible ? 1.0f-t : 0.0f;
 					float f2 = sheet->m_targetIsVisible ? t : 0.0f;
 					alpha = 100 * (f1+f2);
 				}
 			}
+
+			float angle = sheet->m_angle;
+#ifdef REVC_FIXED30
+			if(CTimer::IsFixedRender() && sheet->m_prevState != 0){
+				const float a = CTimer::Presentation().alpha;
+				float prevAngle = sheet->m_prevAngle;
+				if(prevAngle - angle > 3.14f)
+					prevAngle -= 6.28f;	// it went around
+				angle = prevAngle + (angle - prevAngle)*a;
+				pos = sheet->m_prevPos + (pos - sheet->m_prevPos)*a;
+			}
+#endif
 
 			float camDist = (pos - TheCamera.GetPosition()).Magnitude2D();
 			if(camDist < RUBBISH_MAX_DIST){
@@ -99,15 +111,15 @@ CRubbish::Render(void)
 
 				float vx1, vy1, vx2, vy2;
 				if(type == 0 || type == 1){
-					vx1 = 0.9f*Sin(sheet->m_angle);
-					vy1 = 0.9f*Cos(sheet->m_angle);
-					vx2 = 0.3f*Cos(sheet->m_angle);
-					vy2 = -0.3f*Sin(sheet->m_angle);
+					vx1 = 0.9f*Sin(angle);
+					vy1 = 0.9f*Cos(angle);
+					vx2 = 0.3f*Cos(angle);
+					vy2 = -0.3f*Sin(angle);
 				}else{
-					vx1 = 0.3f*Sin(sheet->m_angle);
-					vy1 = 0.3f*Cos(sheet->m_angle);
-					vx2 = 0.3f*Cos(sheet->m_angle);
-					vy2 = -0.3f*Sin(sheet->m_angle);
+					vx1 = 0.3f*Sin(angle);
+					vy1 = 0.3f*Cos(angle);
+					vx2 = 0.3f*Cos(angle);
+					vy2 = -0.3f*Sin(angle);
 				}
 
 				int v = TempBufferVerticesStored;
@@ -186,6 +198,7 @@ CRubbish::StirUp(CVehicle *veh)
 							float speedToCheck = distSide < size.x ? speed : speed*0.5f;
 							if(speedToCheck > 0.05f){
 								sheet->m_state = 2;
+								sheet->m_animatedPos = sheet->m_basePos;	// drawn before the first step
 								if(speedToCheck > 0.15f)
 									sheet->m_animationType = 2;
 								else
@@ -231,6 +244,14 @@ void
 CRubbish::Update(void)
 {
 	bool foundGround;
+
+	for(int i = 0; i < NUM_RUBBISH_SHEETS; i++){
+		aSheets[i].m_prevState = aSheets[i].m_state;
+		// one that was just stirred up is still where it lay
+		aSheets[i].m_prevPos = aSheets[i].m_state == 2 && aSheets[i].m_moveStart != CTimer::GetTimeInMilliseconds() ?
+			aSheets[i].m_animatedPos : aSheets[i].m_basePos;
+		aSheets[i].m_prevAngle = aSheets[i].m_angle;
+	}
 
 	// FRAMETIME
 	if(bRubbishInvisible)
@@ -333,6 +354,7 @@ CRubbish::Update(void)
 			if(foundGround){
 				// start animation
 				aSheets[i].m_state = 2;
+				aSheets[i].m_animatedPos = aSheets[i].m_basePos;
 				aSheets[i].m_animationType = 1;
 				aSheets[i].RemoveFromList();
 				aSheets[i].AddToList(&StartMoversList);

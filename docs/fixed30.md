@@ -46,6 +46,9 @@ entities (often dummies or buildings) that game code repositions directly.
 `TRACK_MOVED_ENTITY` registers them before each move, and `FixedWorld`
 interpolates them until one tick after the last move.
 
+Litter blown about in the street keeps its place and angle of the tick before,
+for the same purpose.
+
 In fixed mode, wheel contact, rotor updates, door swing (including the
 bonnet and boot where applicable), and moving boat parts advance at tick
 cadence. Missing or replaced hinges start fresh. Real helicopter rotors do
@@ -62,6 +65,10 @@ use stable per-tick samples. Pickup transforms and light-controlled object
 visibility are temporary. This does not guarantee identical gameplay across
 refresh rates. At low frame rates display-only emissions, projected trails
 and framebuffer history cannot reconstruct skipped images.
+
+A tick stops converting streamed files after 4 ms and leaves the rest for the
+next one, so that a full buffer doesn't hold up a frame. Loading screens
+convert everything at once.
 
 For the CPU-only librw regression, from the librw root:
 

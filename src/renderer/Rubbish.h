@@ -27,6 +27,9 @@ public:
 	float m_angle;
 	bool m_isVisible;
 	bool m_targetIsVisible;
+	CVector m_prevPos;	// at the tick before, for frames between two ticks
+	float m_prevAngle;
+	int8 m_prevState;
 	COneSheet *m_next;
 	COneSheet *m_prev;
 

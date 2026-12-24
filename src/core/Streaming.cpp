@@ -1,4 +1,5 @@
 #include "common.h"
+#include <chrono>
 
 #include "General.h"
 #include "Pad.h"
@@ -2184,10 +2185,21 @@ CStreaming::RequestModelStream(int32 ch)
 	ms_channel[ch].numTries = 0;
 }
 
+// The milliseconds ProcessLoadingChannel may go on converting files; the first is always done. 0: all that were read.
+static float convertBudget;	// only set by LoadRequestedModels
+
+static double
+ConvertClock(void)
+{
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 // Load data previously read from disc
 bool
 CStreaming::ProcessLoadingChannel(int32 ch)
 {
+	const double begun = convertBudget > 0.0f ? ConvertClock() : 0.0;
+	bool converted = false;
 	int status;
 	int i, id, cdsize;
 
@@ -2213,6 +2225,14 @@ CStreaming::ProcessLoadingChannel(int32 ch)
 			id = ms_channel[ch].streamIds[i];
 			if(id == -1)
 				continue;
+
+			// The rest stays in the buffer for the next tick. A file loaded in two parts takes slot 0, so not after one.
+			if(converted && convertBudget > 0.0f && ms_channel[ch].state != CHANNELSTATE_STARTED &&
+			   ConvertClock() - begun > convertBudget){
+				ms_channel[ch].state = CHANNELSTATE_READING;
+				return true;
+			}
+			converted = true;
 
 			cdsize = ms_aInfoForModel[id].GetCdSize();
 			if(id < STREAM_OFFSET_TXD && CModelInfo::GetModelInfo(id)->GetModelType() == MITYPE_VEHICLE &&
@@ -2300,8 +2320,11 @@ CStreaming::LoadRequestedModels(void)
 
 	// We have data, load
 	if(ms_channel[currentChannel].state == CHANNELSTATE_READING ||
-	   ms_channel[currentChannel].state == CHANNELSTATE_STARTED)
+	   ms_channel[currentChannel].state == CHANNELSTATE_STARTED){
+		convertBudget = 4.0f;
 		ProcessLoadingChannel(currentChannel);
+		convertBudget = 0.0f;
+	}
 
 	if(ms_channelError == -1){
 		// Channel is idle, read more data

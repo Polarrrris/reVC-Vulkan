@@ -473,7 +473,7 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 
 #define SQUEEZE_PERFORMANCE
 #ifdef SQUEEZE_PERFORMANCE
-	#undef PS2_ALPHA_TEST
+	// PS2_ALPHA_TEST stays: without it the soft edges of plants hide what is drawn after them
 	#undef NO_ISLAND_LOADING
 	#undef PS2_AUDIO_CHANNELS
 	#undef EXTENDED_OFFSCREEN_DESPAWN_RANGE

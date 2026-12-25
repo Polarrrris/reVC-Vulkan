@@ -54,6 +54,7 @@ The folder must be new and needs about 2.5 GB. The disc image is only read. The 
 ## Settings
 
 - **Frame Limiter OFF** in the display settings switches the independent rendering on. VSync is separate, and *Frame Rate* in the graphics menu can limit it to 30, 40, 60, 90 or 120 FPS. Interpolation adds up to one tick (33 ms) of visual latency. Menus, cutscenes and replays use the original path. See [docs/fixed30.md](docs/fixed30.md).
+- **Options → Graphics Setup → PS2 Alpha Test** is on: it keeps the soft edges of plants from hiding what is behind them (blue outlines). It draws such models twice.
 - **Options → Graphics Setup → PS2 Graphics** draws the game the way the PlayStation 2 did: 640x448 scaled to the screen, its softening of neighbouring lines, colour filter and trails, alpha test, sprite sizes and HUD layout. Off by default with PC files. *Like the Original PS2* sets everything at once, including 30 FPS and a 4:3 picture.
 
 ## Origin and credits

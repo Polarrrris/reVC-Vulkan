@@ -20,6 +20,12 @@
 #include <string>
 #include <vector>
 
+#ifdef DISC_IMAGE	// the packages for handhelds: reads .chd files, too (PortMaster-Ports, disc/image.h)
+#include DISC_IMAGE
+#else
+typedef std::ifstream DiscFile;
+#endif
+
 namespace fs = std::filesystem;
 typedef std::vector<uint8_t> Bytes;
 typedef std::vector<int16_t> Pcm;
@@ -88,7 +94,7 @@ static void writeFile(const fs::path &p, const Bytes &b) { writeFile(p, b.data()
 struct Disc
 {
 	struct Entry { uint64_t pos; uint32_t size; };
-	std::ifstream f;
+	DiscFile f;
 	std::map<std::string, Entry> files;	// lower case, with /
 
 	Bytes

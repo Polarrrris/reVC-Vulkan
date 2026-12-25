@@ -573,7 +573,13 @@ RwBool RwEngineOpen(RwEngineOpenParams *initParams) {
 #endif
 	return Engine::open(&openParams);
 }
+#ifdef RW_VULKAN
+#include "../extras/vkpipelist.inc"	// pipeDefaults
+#endif
 RwBool RwEngineStart(void) {
+#ifdef RW_VULKAN
+	rw::gl3::setPipelineList(pipeDefaults, sizeof(pipeDefaults)/sizeof(pipeDefaults[0]));
+#endif
 	rw::d3d::isP8supported = false;
 	return Engine::start();
 }

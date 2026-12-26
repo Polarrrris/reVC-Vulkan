@@ -1281,7 +1281,8 @@ windowIconifyCB(int iconified) {
 void inputEventHandler() {
 	SDL_Event event;
 
-    if (SDL_PollEvent(&event)) {
+	// All of them: a stick sends several per frame, and SDL walks through what is left with every look
+	while (SDL_PollEvent(&event)) {
 		switch (event.type) {
 		case SDL_KEYDOWN:	/* fall-through */
 		case SDL_KEYUP:

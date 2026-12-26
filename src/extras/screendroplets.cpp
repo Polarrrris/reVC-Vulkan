@@ -199,6 +199,12 @@ ScreenDroplets::Render(void)
 	ScreenDrop *drop;
 
 	DefinedState();
+	// copying the screen is expensive, above all on handhelds
+	for(drop = &ms_drops[0]; drop < &ms_drops[MAXDROPS] && !drop->active; drop++);
+	if(drop == &ms_drops[MAXDROPS])
+		return;
+	CPostFX::GetBackBuffer(Scene.camera);
+
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(ms_maskTex));
 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, FALSE);
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, FALSE);

@@ -34,10 +34,11 @@ public:
 	static void RenderOverlayBlur(RwCamera *cam, int32 r, int32 g, int32 b, int32 a);
 	static void RenderOverlaySniper(RwCamera *cam, int32 r, int32 g, int32 b, int32 a);
 	static void RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a);
+	static void RenderOverlayFactor(RwCamera *cam, int32 r, int32 g, int32 b);
 	static void RenderMotionBlur(RwCamera *cam, uint32 blur);
 	static void Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blur, int32 type, uint32 bluralpha);
 	static void SmoothColor(uint32 red, uint32 green, uint32 blue, uint32 alpha);
-	static bool NeedBackBuffer(void);
+	static bool NeedBackBuffer(int32 type, int32 r, int32 g, int32 b);
 	static bool NeedFrontBuffer(int32 type);
 	static void GetBackBuffer(RwCamera *cam);
 	static bool IsPS2(void);

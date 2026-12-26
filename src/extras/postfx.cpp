@@ -269,6 +269,51 @@ CPostFX::RenderOverlaySniper(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
 
 float CPostFX::Intensity = 1.0f;
 
+// What colourfilterVC.frag does in five steps only multiplies the picture by a factor, limited to white at the end.
+// Blending can do that without a copy of the screen. Above this the copy is cheaper than the passes
+static float maxBlendedFactor = 4.0f;
+
+static float
+FilterFactor(int32 colour)
+{
+	float c = colour*CPostFX::Intensity/255.0f;
+	float a = 30/255.0f;
+	float f = 1.0f;
+	for(int i = 0; i < 5; i++)
+		f = 1.0f-a + f*Min(c*2.0f, 1.0f)*a + f*c*2.0f;
+	return f;
+}
+
+static bool
+FilterIsBlended(int32 r, int32 g, int32 b)
+{
+	return Max(FilterFactor(r), Max(FilterFactor(g), FilterFactor(b))) <= maxBlendedFactor;
+}
+
+void
+CPostFX::RenderOverlayFactor(RwCamera *cam, int32 r, int32 g, int32 b)
+{
+	float left[3] = { FilterFactor(r), FilterFactor(g), FilterFactor(b) };
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nil);
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDDESTCOLOR);
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDSRCCOLOR);
+	// the first multiplies by twice the colour, those after it by one more than the colour
+	for(bool first = true; first || left[0] > 1.0f || left[1] > 1.0f || left[2] > 1.0f; first = false){
+		int32 colour[3];
+		for(int i = 0; i < 3; i++){
+			float f = Min(left[i], 2.0f);
+			left[i] /= f;
+			colour[i] = (first ? f/2.0f : f-1.0f)*255.0f + 0.5f;
+		}
+		for(int i = 0; i < 4; i++)
+			RwIm2DVertexSetIntRGBA(&Vertex[i], colour[0], colour[1], colour[2], 255);
+		if(!first)
+			RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
+		RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
+	}
+}
+
 void
 CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
 {
@@ -340,7 +385,7 @@ CPostFX::RenderMotionBlur(RwCamera *cam, uint32 blur)
 }
 
 bool
-CPostFX::NeedBackBuffer(void)
+CPostFX::NeedBackBuffer(int32 type, int32 r, int32 g, int32 b)
 {
 	// Current frame -- needed for non-blur effect
 	switch(EffectSwitch){
@@ -349,10 +394,8 @@ CPostFX::NeedBackBuffer(void)
 		// no actual rendering here
 		return false;
 	case POSTFX_NORMAL:
-		if(MotionBlurOn)
-			return false;
-		else
-			return true;
+		// the sniper's overlay takes the last frame
+		return !MotionBlurOn && type != MOTION_BLUR_SNIPER && !FilterIsBlended(r, g, b);
 	case POSTFX_MOBILE:
 		return true;
 	}
@@ -573,7 +616,7 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 #ifdef RW_VULKAN
 	ps2NoTrails = ps2 && CDraw::ms_nPS2Trails == CDraw::PS2TRAILS_OFF && type == MOTION_BLUR_LIGHT_SCENE;
 #endif
-	if(!ps2 && NeedBackBuffer() || ps2NoTrails)
+	if(!ps2 && NeedBackBuffer(type, red, green, blue) || ps2NoTrails)
 		GetBackBuffer(cam);
 
 	DefinedState();
@@ -610,6 +653,8 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 		if(MotionBlurOn){
 			if(!bJustInitialised)
 				RenderOverlayBlur(cam, red, green, blue, blur);
+		}else if(FilterIsBlended(red, green, blue)){
+			RenderOverlayFactor(cam, red, green, blue);
 		}else{
 			RenderOverlayShader(cam, red, green, blue, blur);
 		}

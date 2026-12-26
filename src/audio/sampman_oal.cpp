@@ -851,6 +851,11 @@ cSampleManager::Initialise(void)
 		
 		ALContext = alcCreateContext(ALDevice, attr);
 		ASSERT(ALContext != NULL);
+		if ( ALContext == NULL )	// no sound rather than a crash
+		{
+			Terminate();
+			return FALSE;
+		}
 		
 		alcMakeContextCurrent(ALContext);
 	

@@ -22,7 +22,10 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include "common.h"
 #include "aldlist.h"
+#include <chrono>
+#include <thread>
 
 #ifdef AUDIO_OAL
 /* 
@@ -30,79 +33,44 @@
  */
 ALDeviceList::ALDeviceList()
 {
-	char *devices;
-	int index;
-	const char *defaultDeviceName;
-	const char *actualDeviceName;
-
-	// DeviceInfo vector stores, for each enumerated device, it's device name, selection status, spec version #, and extension support
+	// Only the default device is ever used, so no other one is touched. When all were opened in turn and the default one didn't open,
+	// as the program before this one still had it, its index in the list led to a different device: no sound from the speakers.
 	nNumOfDevices = 0;
-
 	defaultDeviceIndex = 0;
 
-	if (alcIsExtensionPresent(NULL, "ALC_ENUMERATION_EXT")) {
-		devices = (char *)alcGetString(NULL, ALC_ALL_DEVICES_SPECIFIER);
-		defaultDeviceName = (char *)alcGetString(NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
-		
-		index = 0;
-		// go through device list (each device terminated with a single NULL, list terminated with double NULL)
-		while (*devices != '\0') {
-			if (strcmp(defaultDeviceName, devices) == 0) {
-				defaultDeviceIndex = index;
-			}
-			ALCdevice *device = alcOpenDevice(devices);
-			if (device) {
-				ALCcontext *context = alcCreateContext(device, NULL);
-				if (context) {
-					alcMakeContextCurrent(context);
-					// if new actual device name isn't already in the list, then add it...
-					actualDeviceName = alcGetString(device, ALC_ALL_DEVICES_SPECIFIER);
-					if ((actualDeviceName != NULL) && (strlen(actualDeviceName) > 0)) {
-						ALDEVICEINFO &ALDeviceInfo = aDeviceInfo[nNumOfDevices++];
-						ALDeviceInfo.bSelected = true;
-						ALDeviceInfo.SetName(actualDeviceName);
-						alcGetIntegerv(device, ALC_MAJOR_VERSION, sizeof(int), &ALDeviceInfo.iMajorVersion);
-						alcGetIntegerv(device, ALC_MINOR_VERSION, sizeof(int), &ALDeviceInfo.iMinorVersion);
+	const char *name = nil;
+	if (alcIsExtensionPresent(NULL, "ALC_ENUMERATE_ALL_EXT"))
+		name = (const char *)alcGetString(NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
+	if (name && *name == '\0')
+		name = nil;
 
-						// Check for ALC Extensions
-						if (alcIsExtensionPresent(device, "ALC_EXT_CAPTURE") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EXT_CAPTURE;
-						if (alcIsExtensionPresent(device, "ALC_EXT_EFX") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EXT_EFX;
-
-						// Check for AL Extensions
-						if (alIsExtensionPresent("AL_EXT_OFFSET") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EXT_OFFSET;
-
-						if (alIsExtensionPresent("AL_EXT_LINEAR_DISTANCE") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EXT_LINEAR_DISTANCE;
-						if (alIsExtensionPresent("AL_EXT_EXPONENT_DISTANCE") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EXT_EXPONENT_DISTANCE;
-						
-						if (alIsExtensionPresent("EAX2.0") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EAX2;
-						if (alIsExtensionPresent("EAX3.0") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EAX3;
-						if (alIsExtensionPresent("EAX4.0") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EAX4;
-						if (alIsExtensionPresent("EAX5.0") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EAX5;
-
-						if (alIsExtensionPresent("EAX-RAM") == AL_TRUE)
-							ALDeviceInfo.Extensions |= ADEXT_EAX_RAM;
-
-						// Get Source Count
-						ALDeviceInfo.uiSourceCount = GetMaxNumSources();
-					}
-					alcMakeContextCurrent(NULL);
-					alcDestroyContext(context);
-				}
-				alcCloseDevice(device);
-			}
-			devices += strlen(devices) + 1;
-			index += 1;
-		}
+	ALCdevice *device = nil;
+	for (int tries = 0; tries < 30; tries++) {	// the program before this one may need a moment to let go of it
+		device = alcOpenDevice(name);
+		if (device) break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
+	if (device) {
+		ALDEVICEINFO &ALDeviceInfo = aDeviceInfo[nNumOfDevices++];
+		ALDeviceInfo.bSelected = true;
+		const char *actualName = (const char *)alcGetString(device, ALC_ALL_DEVICES_SPECIFIER);
+		ALDeviceInfo.SetName(actualName && *actualName ? actualName : name ? name : "");
+		debug("Sound device: %s\n", ALDeviceInfo.strDeviceName);
+		alcGetIntegerv(device, ALC_MAJOR_VERSION, sizeof(int), &ALDeviceInfo.iMajorVersion);
+		alcGetIntegerv(device, ALC_MINOR_VERSION, sizeof(int), &ALDeviceInfo.iMinorVersion);
+
+		// Check for ALC Extensions
+		if (alcIsExtensionPresent(device, "ALC_EXT_CAPTURE") == AL_TRUE)
+			ALDeviceInfo.Extensions |= ADEXT_EXT_CAPTURE;
+		if (alcIsExtensionPresent(device, "ALC_EXT_EFX") == AL_TRUE)
+			ALDeviceInfo.Extensions |= ADEXT_EXT_EFX;
+
+		ALCint sources = 0;
+		alcGetIntegerv(device, ALC_MONO_SOURCES, 1, &sources);
+		ALDeviceInfo.uiSourceCount = sources > 0 ? sources : 256;
+		alcCloseDevice(device);
+	} else
+		debug("Can't open the sound device\n");
 
 	ResetFilters();
 }

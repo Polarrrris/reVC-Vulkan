@@ -1,7 +1,16 @@
 #if defined RW_GL3 && defined LIBRW_SDL2
 
+#ifdef _WIN32
+#define SDL_MAIN_HANDLED	// main below is the program's own
+#define WITHWINDOWS
+#include <windows.h>
+#define LANG_OTHER LANG_NEUTRAL
+#define SUBLANG_OTHER SUBLANG_NEUTRAL
+DWORD _dwOperatingSystemVersion;
+#else
 long _dwOperatingSystemVersion;
 #include <sys/sysinfo.h>
+#endif
 #include <errno.h>
 #include <chrono>
 #include <locale.h>
@@ -80,6 +89,9 @@ char gSelectedJoystickName[128] = "";
  */
 void _psCreateFolder(const char *path)
 {
+#ifdef _WIN32
+	CreateDirectoryA(path, NULL);	// fails when there is one already
+#else
 	struct stat info;
 	char fullpath[PATH_MAX];
 	realpath(path, fullpath);
@@ -89,6 +101,7 @@ void _psCreateFolder(const char *path)
 			mkdir(fullpath, 0755);
 		}
 	}
+#endif
 }
 
 /*
@@ -164,6 +177,12 @@ psGrabScreen(RwCamera *pCamera)
 double
 psTimer(void)
 {
+#ifdef _WIN32
+	LARGE_INTEGER frequency, now;
+	QueryPerformanceFrequency(&frequency);	// both always work since Windows XP
+	QueryPerformanceCounter(&now);
+	return now.QuadPart * 1000.0 / frequency.QuadPart;
+#else
 	struct timespec start;
 #if defined(CLOCK_MONOTONIC_RAW)
 	clock_gettime(CLOCK_MONOTONIC_RAW, &start);
@@ -173,6 +192,7 @@ psTimer(void)
 	clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
 	return start.tv_sec * 1000.0 + start.tv_nsec/1000000.0;
+#endif
 }
 
 /*
@@ -233,6 +253,24 @@ psNativeTextureSupport(void)
  *****************************************************************************
  */
 
+// The language of the system, like "de_DE"; setlocale(LC_ALL, "") comes first
+static const char *
+SystemLanguage(int category)
+{
+#ifdef _WIN32
+	static char name[2][LOCALE_NAME_MAX_LENGTH];
+	char *n = name[category == LC_CTYPE];
+	LCID id = category == LC_CTYPE ? MAKELCID(LOWORD((UINT_PTR)GetKeyboardLayout(0)), SORT_DEFAULT) : GetUserDefaultLCID();
+	char language[9] = "", country[9] = "";
+	GetLocaleInfoA(id, LOCALE_SISO639LANGNAME, language, sizeof(language));
+	GetLocaleInfoA(id, LOCALE_SISO3166CTRYNAME, country, sizeof(country));
+	snprintf(n, sizeof(name[0]), "%s_%s", language, country);
+	return n;
+#else
+	return setlocale(category, NULL);
+#endif
+}
+
 static void _psInitializeVibration() {}
 static void _psHandleVibration() {}
 
@@ -268,10 +306,10 @@ psInitialize(void)
 	// Mandatory for Linux(Unix? Posix?) to set lang. to environment lang.
 	setlocale(LC_ALL, "");
 
-	char *systemLang, *keyboardLang;
+	const char *systemLang, *keyboardLang;
 
-	systemLang = setlocale (LC_ALL, NULL);
-	keyboardLang = setlocale (LC_CTYPE, NULL);
+	systemLang = SystemLanguage(LC_ALL);
+	keyboardLang = SystemLanguage(LC_CTYPE);
 
 	short lang;
 	lang = !strncmp(systemLang, "fr_",3) ? LANG_FRENCH :
@@ -322,7 +360,13 @@ psInitialize(void)
 	FrontEndMenuManager.LoadSettings();
 #endif
 
-#ifndef __APPLE__
+#ifdef _WIN32
+	MEMORYSTATUSEX memory = { sizeof(memory) };
+	GlobalMemoryStatusEx(&memory);
+	_dwMemAvailPhys = memory.ullAvailPhys;
+	debug("Physical memory size %llu\n", memory.ullTotalPhys);
+	debug("Available physical memory %llu\n", memory.ullAvailPhys);
+#elif !defined __APPLE__
   	struct sysinfo systemInfo;
  	sysinfo(&systemInfo);
  	_dwMemAvailPhys = systemInfo.freeram;
@@ -914,10 +958,10 @@ void InitialiseLanguage()
 	// Mandatory for Linux(Unix? Posix?) to set lang. to environment lang.
 	setlocale(LC_ALL, "");
 
-	char *systemLang, *keyboardLang;
+	const char *systemLang, *keyboardLang;
 
-	systemLang = setlocale (LC_ALL, NULL);
-	keyboardLang = setlocale (LC_CTYPE, NULL);
+	systemLang = SystemLanguage(LC_ALL);
+	keyboardLang = SystemLanguage(LC_CTYPE);
 
 	short primUserLCID, primSystemLCID;
 	primUserLCID = primSystemLCID = !strncmp(systemLang, "fr_",3) ? LANG_FRENCH :
@@ -1043,9 +1087,11 @@ void HandleExit()
 	return;
 }
 
+#ifndef _WIN32
 void terminateHandler(int sig, siginfo_t *info, void *ucontext) {
 	RsGlobal.quit = TRUE;
 }
+#endif
 
 #ifdef FLUSHABLE_STREAMING
 void dummyHandler(int sig){
@@ -1329,10 +1375,14 @@ main(int argc, char *argv[])
 	InitMemoryMgr();
 #endif
 
+#ifdef _WIN32
+	SDL_SetMainReady();
+#else
 	struct sigaction act;
 	act.sa_sigaction = terminateHandler;
 	act.sa_flags = SA_SIGINFO;
 	sigaction(SIGTERM, &act, NULL);
+#endif
 #ifdef FLUSHABLE_STREAMING
 	struct sigaction sa;
 	sigemptyset(&sa.sa_mask);

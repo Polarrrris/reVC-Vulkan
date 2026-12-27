@@ -52,7 +52,7 @@
 
 #include "crossplatform.h"
 
-#ifndef _WIN32
+#if !defined _WIN32 || defined LIBRW_SDL2
 #include "assert.h"
 #include <stdarg.h>
 #endif
@@ -1206,7 +1206,7 @@ static char re3_buff[re3_buffsize];
 #ifndef MASTER
 void re3_assert(const char *expr, const char *filename, unsigned int lineno, const char *func)
 {
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	int nCode;
 
 	strcpy_s(re3_buff, re3_buffsize, "Assertion failed!" );
@@ -1264,10 +1264,10 @@ void re3_debug(const char *format, ...)
 #ifndef MASTER
 	va_list va;
 	va_start(va, format);
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	vsprintf_s(re3_buff, re3_buffsize, format, va);
 #else
-	vsprintf(re3_buff, format, va);
+	vsnprintf(re3_buff, re3_buffsize, format, va);
 #endif
 	va_end(va);
 
@@ -1282,16 +1282,16 @@ void re3_trace(const char *filename, unsigned int lineno, const char *func, cons
 	char buff[re3_buffsize *2];
 	va_list va;
 	va_start(va, format);
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	vsprintf_s(re3_buff, re3_buffsize, format, va);
 	va_end(va);
 	
 	sprintf_s(buff, re3_buffsize * 2, "[%s.%s:%d]: %s", filename, func, lineno, re3_buff);
 #else
-	vsprintf(re3_buff, format, va);
+	vsnprintf(re3_buff, re3_buffsize, format, va);
 	va_end(va);
 	
-	sprintf(buff, "[%s.%s:%d]: %s", filename, func, lineno, re3_buff);
+	snprintf(buff, re3_buffsize * 2, "[%s.%s:%d]: %s", filename, func, lineno, re3_buff);
 #endif
 
 	OutputDebugString(buff);
@@ -1303,7 +1303,7 @@ void re3_usererror(const char *format, ...)
 {
 	va_list va;
 	va_start(va, format);
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	vsprintf_s(re3_buff, re3_buffsize, format, va);
 	va_end(va);
 	
@@ -1313,7 +1313,7 @@ void re3_usererror(const char *format, ...)
 	raise(SIGABRT);
 	_exit(3);
 #else
-	vsprintf(re3_buff, format, va);
+	vsnprintf(re3_buff, re3_buffsize, format, va);
 	printf("\nREVC Error!\n\t%s\n",re3_buff);
 	assert(false);
 #endif

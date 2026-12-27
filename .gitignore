@@ -364,3 +364,7 @@ src/extras/GitSHA1.cpp
 # build.sh
 /build/
 /build-*/
+
+# package/build.sh
+/*-x86_64.tar.gz
+/*-x86_64.zip

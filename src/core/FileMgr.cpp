@@ -194,13 +194,13 @@ myfeof(int fd)
 }
 
 
-char CFileMgr::ms_rootDirName[128] = {'\0'};
-char CFileMgr::ms_dirName[128];
+char CFileMgr::ms_rootDirName[1024] = {'\0'};
+char CFileMgr::ms_dirName[1024];
 
 void
 CFileMgr::Initialise(void)
 {
-	_getcwd(ms_rootDirName, 128);
+	_getcwd(ms_rootDirName, 1000);
 	strcat(ms_rootDirName, "\\");
 }
 

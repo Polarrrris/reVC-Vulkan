@@ -325,8 +325,10 @@ CdStreamSync(int32 channel)
 
 			// Deadlock fix 1
 #ifdef FIX_BUGS
-			// This is while loop on Posix streamer, for spurious wakeups
-			if (pChannel->bLocked && pChannel->nSectorsToRead != 0){
+			// Either this sees that the reading is done, or the thread sees bLocked: without the barrier neither may.
+			// A loop: the semaphore can still be signalled from a reading that ended just before the last wait
+			MemoryBarrier();
+			while (*(volatile uint32*)&pChannel->nSectorsToRead != 0){
 				WaitForSingleObject(pChannel->pDoneSemaphore, INFINITE);
 			}
 			pChannel->bLocked = false;
@@ -461,6 +463,9 @@ WINAPI CdStreamThread(LPVOID lpThreadParameter)
 		RemoveFirstInQueue(&gChannelRequestQ);
 		
 		pChannel->nSectorsToRead = 0;
+#ifdef FIX_BUGS
+		MemoryBarrier();
+#endif
 		
 		if ( pChannel->bLocked )
 		{

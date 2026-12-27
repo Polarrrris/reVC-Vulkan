@@ -25,7 +25,7 @@ uint32 CTimer::m_LogicalFramesPassed;
 
 uint32 _nCyclesPerMS = 1;
 
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 LARGE_INTEGER _oldPerfCounter;
 LARGE_INTEGER perfSuspendCounter;
 #define RsTimerType uint32
@@ -56,7 +56,7 @@ void CTimer::Initialise(void)
 	m_LogicalFramesPassed = 0;
 #endif
 	
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	LARGE_INTEGER perfFreq;
 	if ( QueryPerformanceFrequency(&perfFreq) )
 	{
@@ -103,7 +103,7 @@ void CTimer::Update(void)
 
 	m_snPreviousTimeInMilliseconds = m_snTimeInMilliseconds;
 	
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if ( (double)_nCyclesPerMS != 0.0 )
 	{
 		LARGE_INTEGER pc;
@@ -192,7 +192,7 @@ void CTimer::Update(void)
 {
 	m_snPreviousTimeInMilliseconds = m_snTimeInMilliseconds;
 	
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if ( (double)_nCyclesPerMS != 0.0 )
 	{
 		LARGE_INTEGER pc;
@@ -268,7 +268,7 @@ void CTimer::Suspend(void)
 	if ( ++suspendDepth > 1 )
 		return;
 	
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if ( (double)_nCyclesPerMS != 0.0 )
 		QueryPerformanceCounter(&perfSuspendCounter);
 	else
@@ -281,7 +281,7 @@ void CTimer::Resume(void)
 	if ( --suspendDepth != 0 )
 		return;
 
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if ( (double)_nCyclesPerMS != 0.0 )
 	{
 		LARGE_INTEGER pc;
@@ -296,7 +296,7 @@ void CTimer::Resume(void)
 
 uint32 CTimer::GetCyclesPerMillisecond(void)
 {
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if (_nCyclesPerMS != 0)
 		return _nCyclesPerMS;
 	else 
@@ -306,7 +306,7 @@ uint32 CTimer::GetCyclesPerMillisecond(void)
 
 uint32 CTimer::GetCurrentTimeInCycles(void)
 {
-#ifdef _WIN32
+#if defined _WIN32 && !defined LIBRW_SDL2
 	if ( _nCyclesPerMS != 0 )
 	{
 		LARGE_INTEGER pc;

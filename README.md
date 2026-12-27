@@ -11,8 +11,6 @@ The models, maps and sounds of the game aren't included, nor its executable. `ga
 
 **Looking for the R36S / PortMaster package?** Use the [reVC-PortMaster releases](https://github.com/Polarrrris/reVC-PortMaster/releases).
 
-[繁體中文說明](#繁體中文說明)
-
 ## Build on Linux
 
 Tested on x86-64. You need Bash, Git, CMake, Ninja, a C/C++ toolchain, pkg-config and development files for SDL2, OpenAL, mpg123, Vulkan, glslang and SPIRV-Tools. Running the game needs a Vulkan driver. The script doesn't install or run anything.
@@ -71,27 +69,3 @@ The notice of the re3/reVC authors applies here too:
 > Please keep derivate work open source and give proper credit.
 
 This project is unofficial, isn't connected to Rockstar Games or Take-Two, and gives no rights to the original game.
-
-## 繁體中文說明
-
-這是 reVC（GTA：Vice City 逆向工程版）的完整原始碼，使用 Vulkan 繪圖，支援高更新率，並可選用 PS2 版的畫面風格。這裡不含遊戲的模型、地圖、聲音與執行檔；`gamefiles/` 是 reVC 專案原有的附加檔案，其中的文字與少數貼圖是以原版遊戲為基礎修改的。請自備原版遊戲（PC 版或 PS2 版皆可，不是最終版三部曲）。R36S 等掌機請用 [PortMaster 專案](https://github.com/Polarrrris/reVC-PortMaster/releases)。
-
-**建置**：備妥上面列出的開發套件後執行 `./build.sh`，完成後會有 `build/src/reVC`（遊戲）與 `build/ps2import`（匯入工具）。
-
-**只有 PS2 版也能玩**：把自己的光碟做成 `.iso`，執行
-
-```bash
-./build/ps2import "Vice City.iso" ~/Games/vice-city-ps2
-cp build/src/reVC ~/Games/vice-city-ps2/
-cd ~/Games/vice-city-ps2 && ./reVC
-```
-
-- 目標必須是新資料夾，約需 2.5 GB；光碟映像只會被讀取。
-- 只測試過美版（SLUS-20552，v4.00）。
-- 模型、貼圖、地圖、任務、電台、語音和過場都來自 PS2 版。滑鼠游標、少數選單符號，以及側跑和倒跑的動作是 PC 版才有的，由工具自行產生，側跑和倒跑的動作較簡單。
-- 只有英文文字，不播放開頭影片。
-- 請勿搭配 PC 版的存檔，兩版的任務腳本不同。
-
-**使用 PC 版**：複製一份遊戲資料夾，把 `gamefiles/` 的內容合併進去，再放入 `build/src/reVC` 執行。
-
-**設定**：在顯示設定**關閉幀率限制器**，才會啟用固定 30 Hz 邏輯與獨立渲染。PS2 畫面在圖形設定的 **PS2 Graphics** 裡，每一項都能單獨調整，*Like the Original PS2* 可一鍵套用原版設定（含 30 幀與 4:3）。

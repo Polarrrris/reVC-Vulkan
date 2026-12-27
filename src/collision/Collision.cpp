@@ -1637,7 +1637,7 @@ enum {
 	MAXNUMSPHERES = 128,
 	MAXNUMBOXES = 32,
 	MAXNUMLINES = 16,
-	MAXNUMTRIS = 600
+	MAXNUMTRIS = 4096	// was 600: a car on the ground of the stadium comes near more
 };
 
 #ifdef VU_COLLISION
@@ -2023,7 +2023,7 @@ CCollision::ProcessColModels(const CMatrix &matrixA, CColModel &modelA,
 		if(TestSphereBox(bsphereAB, modelB.boxes[i]))
 			aBoxIndicesB[numBoxesB++] = i;
 	CalculateTrianglePlanes(&modelB);
-	for(i = 0; i < modelB.numTriangles; i++)
+	for(i = 0; i < modelB.numTriangles && numTrianglesB < MAXNUMTRIS; i++)
 		if(TestSphereTriangle(bsphereAB, modelB.vertices, modelB.triangles[i], modelB.trianglePlanes[i]))
 			aTriangleIndicesB[numTrianglesB++] = i;
 	assert(numSpheresB <= MAXNUMSPHERES);
@@ -2059,8 +2059,12 @@ CCollision::ProcessColModels(const CMatrix &matrixA, CColModel &modelA,
 				modelB.trianglePlanes[aTriangleIndicesB[j]],
 				spherepoints[numCollisions], coldist);
 
-		if(hasCollided)
+		if(hasCollided){
 			numCollisions++;
+			// spherepoints has no more room: the yacht alone has 117 spheres
+			if(numCollisions == MAX_COLLISION_POINTS)
+				break;
+		}
 	}
 	for(i = 0; i < numCollisions; i++){
 		spherepoints[i].point = matrixB * spherepoints[i].point;

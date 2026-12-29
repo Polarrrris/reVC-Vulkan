@@ -475,6 +475,18 @@ bool CRadar::DisplayThisBlip(int32 counter)
 	}
 }
 
+// Hang the arrow over the drawn body, not over its last simulated position.
+static CVector MarkerPosition(CEntity *entity)
+{
+#ifdef REVC_FIXED30
+	if (CTimer::IsFixedRender() && entity->m_rwObject) {
+		RwFrame *root = rwObjectGetParent(entity->m_rwObject);
+		if (root) return RwFrameGetMatrix(root)->pos;
+	}
+#endif
+	return entity->GetPosition();
+}
+
 void CRadar::Draw3dMarkers()
 {
 	for (int i = 0; i < NUMRADARBLIPS; i++) {
@@ -484,7 +496,7 @@ void CRadar::Draw3dMarkers()
 			{
 				CEntity *entity = CPools::GetVehiclePool()->GetAt(ms_RadarTrace[i].m_nEntityHandle);
 				if (ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_MARKER_ONLY) {
-					CVector pos = entity->GetPosition();
+					CVector pos = MarkerPosition(entity);
 					pos.z += 1.2f * CModelInfo::GetColModel(entity->GetModelIndex())->boundingBox.max.z + 2.5f;
 					C3dMarkers::PlaceMarker(i | (ms_RadarTrace[i].m_BlipIndex << 16), MARKERTYPE_ARROW, pos, 2.5f, CARBLIP_MARKER_COLOR_R, CARBLIP_MARKER_COLOR_G, CARBLIP_MARKER_COLOR_B, CARBLIP_MARKER_COLOR_A, 1024, 0.2f, 5);
 				}
@@ -498,7 +510,7 @@ void CRadar::Draw3dMarkers()
 						entity = ((CPed * )entity)->m_pMyVehicle;
 				}
 				if (ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_MARKER_ONLY) {
-					CVector pos = entity->GetPosition();
+					CVector pos = MarkerPosition(entity);
 					pos.z += 3.0f;
 					C3dMarkers::PlaceMarker(i | (ms_RadarTrace[i].m_BlipIndex << 16), MARKERTYPE_ARROW, pos, 1.5f, CHARBLIP_MARKER_COLOR_R, CHARBLIP_MARKER_COLOR_G, CHARBLIP_MARKER_COLOR_B, CHARBLIP_MARKER_COLOR_A, 1024, 0.2f, 5);
 				}
@@ -508,7 +520,7 @@ void CRadar::Draw3dMarkers()
 			{
 				CEntity *entity = CPools::GetObjectPool()->GetAt(ms_RadarTrace[i].m_nEntityHandle);
 				if (ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_BOTH || ms_RadarTrace[i].m_eBlipDisplay == BLIP_DISPLAY_MARKER_ONLY) {
-					CVector pos = entity->GetPosition();
+					CVector pos = MarkerPosition(entity);
 					pos.z += CModelInfo::GetColModel(entity->GetModelIndex())->boundingBox.max.z + 1.0f + 1.0f;
 					C3dMarkers::PlaceMarker(i | (ms_RadarTrace[i].m_BlipIndex << 16), MARKERTYPE_ARROW, pos, 1.0f, OBJECTBLIP_MARKER_COLOR_R, OBJECTBLIP_MARKER_COLOR_G, OBJECTBLIP_MARKER_COLOR_B, OBJECTBLIP_MARKER_COLOR_A, 1024, 0.2f, 5);
 				}

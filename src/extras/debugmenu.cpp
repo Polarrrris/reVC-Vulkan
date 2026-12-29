@@ -278,6 +278,7 @@ static int buttondown[3];
 static int lastbuttondown;
 static int *buttonptr;
 static int button1justdown, button2justdown, button3justdown;
+static bool inputPending;	// a tick has read the keys and the menu has not seen them yet
 static float mouseX, mouseY;
 
 static int menuOn;
@@ -1025,7 +1026,7 @@ DebugMenuProcess(void)
 	if(!menuInitialized)
 		DebugMenuInit();
 	updateMouse();
-
+	inputPending = true;
 }
 
 void
@@ -1060,7 +1061,10 @@ DebugMenuRender(void)
 	toplevel.r.h = screenHeight - 10 - toplevel.r.y;
 	toplevel.update();
 	toplevel.draw();
-	processInput();
+	// The keys change with the game's ticks. More pictures than ticks must not see one press several times
+	if(inputPending)
+		processInput();
+	inputPending = false;
 	RtCharsetBufferFlush();
 
 	drawMouse();
